@@ -1,0 +1,11 @@
+{
+  // Etiquetas conhecidas, pelo nome que anunciam por Bluetooth.
+  //   "tipo":      código do tipo em hexadecimal (ver o README).
+  //   "espelho":   true ou false, para substituir o espelho do perfil (opcional).
+  //   "resolucao": "128x296", para substituir o tamanho do canvas (opcional).
+  // As opções da linha de comando têm prioridade sobre este ficheiro.
+  "etiquetas": {
+    "NEMR92943940": { "descricao": "Etiqueta A, 2,9\" BWR", "tipo": "0033" },
+    "NEMR92129491": { "descricao": "Etiqueta B, 2,1\" BWR", "tipo": "410B" }
+  }
+}

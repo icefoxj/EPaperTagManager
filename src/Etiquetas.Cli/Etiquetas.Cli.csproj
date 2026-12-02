@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- O sufixo windows10.0.19041.0 dá acesso às APIs WinRT de Bluetooth. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>etiquetas</AssemblyName>
+    <RootNamespace>Etiquetas.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Etiquetas.Core\Etiquetas.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="etiquetas.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

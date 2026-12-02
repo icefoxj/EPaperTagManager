@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+
+# Fontes de referência clonadas (ver README)
+referencias/
+
+# Prévias geradas com --previa
+previas/
+
+# Ambiente Python das ferramentas de vetores
+tools/vetores/.venv/
