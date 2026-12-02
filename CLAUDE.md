@@ -60,11 +60,11 @@ This is an app, not a kit: no CAD, website page, theory course or cost workbook.
   - the orientation of tag A (`NEMR92943940`, type `0033`, 2.9" 296 × 128) and tag B (`NEMR92129491`, type `410B`,
     2.1" 250 × 128, 122 rows visible);
   - the refresh when the link closes.
-- **Not yet tried on hardware:**
-  - Tag Studio's sends;
-  - the Windows link-close pauses (4, 6, 8 s);
-  - on the CardputerZero: a send, and the app's own screens and keys.
-  - The list is `docs/design.md` §12.
+- **Tag Studio sends to tag A and tag B** (2026-12-02, after the 0.1.0 release): the user sent to both and
+  reported "Tudo funcionando" ("everything works"). The tags refreshed, so the Windows link-close checks
+  (4, 6, 8 s) work.
+- **Not yet tried on hardware:** on the CardputerZero, a send and the app's own screens and keys. The list is
+  `docs/design.md` §12.
 - **Installed on the user's CardputerZero** (Ice01Zero, 2026-12-02, `dpkg -i` over SSH):
   - `postinst` set the capabilities, and `et01 --selftest` passes there (186 checks);
   - `--info` found the framebuffer (320 × 170 RGB565, stride 640), the `tca8418c` keyboard and the battery;

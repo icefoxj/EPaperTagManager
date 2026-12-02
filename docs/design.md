@@ -548,7 +548,11 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
 
 ## 12. Check on hardware
 
-- [ ] Tag Studio sends to tag A and tag B (the WinRT transport moved from the console app unchanged in logic).
+- [x] Tag Studio sends to tag A and tag B (the WinRT transport moved from the console app unchanged in logic). The
+  user sent to both tags with Tag Studio 0.1.0 and reported "Tudo funcionando" ("everything works", 2026-12-02).
+  The tags refreshed after Tag Studio closed the link, so the Windows close checks (4, 6, 8 s) work; which of them
+  saw the link close was not recorded.
+
 Checked on the user's CardputerZero (Ice01Zero, M5Stack's Debian 13 image, 2026-12-02; `et01` 0.1.0 installed
 with `dpkg -i`):
 

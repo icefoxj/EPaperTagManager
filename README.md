@@ -13,10 +13,9 @@ red) and send them to the tags, with no access point, no official app and no cha
 ![Tag Studio](docs/img/tagstudio-design.png)
 
 **Status: 0.1.0 (2026-12-02).** The protocol, the orientation of both tags and the refresh on link close were
-confirmed on tag A and tag B with the console app this project grew from (2026-12-02). Tag Studio and the
-CardputerZero app are built and tested against a simulated tag, but neither has sent to a real tag yet. The
-CardputerZero app is installed on a CardputerZero: its self-test passes there, and its scan finds both tags
-(`docs/design.md` §12). The libraries' renderers are
+confirmed on tag A and tag B with the console app this project grew from (2026-12-02). **Tag Studio sends to both
+tags** (2026-12-02). The CardputerZero app is installed on a CardputerZero: its self-test passes there and its scan
+finds both tags, but it has not sent to a tag yet (`docs/design.md` §12). The libraries' renderers are
 pixel-identical in C# and C++ on 24 test fixtures.
 
 ## The parts
@@ -165,10 +164,9 @@ tools/vectors/.venv/Scripts/python.exe -I tools/vectors/gen-references.py
 
 ## Known limitations
 
-- Not yet tried on hardware (the list is in `docs/design.md` §12):
-  - Tag Studio's sends, and the Windows link-close check (pauses of 4, 6 and 8 s);
-  - on the CardputerZero: a send, and the app's screens and keys (its scan, screen, keyboard device and battery
-    are checked).
+- Not yet tried on hardware (the list is in `docs/design.md` §12): on the CardputerZero, a send, and the app's
+  screens and keys (its scan, screen, keyboard device and battery are checked). Tag Studio's sends work on both
+  tags.
 - An MTU of at least 247 is needed; with less, the upload stops with an error.
 - Windows connects only to unpaired tags it saw in a recent scan, so every send starts with a scan (up to 8 s).
 - Not supported: 4-colour (BWRY) tags, true QuickLZ compression (7.5" and 10.2") and the 2.1" TFT. The yellow of BWY

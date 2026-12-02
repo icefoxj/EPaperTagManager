@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Confirmed on the tags (2026-12-02)
+
+- Tag Studio 0.1.0 sends to tag A (2.9") and tag B (2.1"), and both refresh when it closes the link. The user
+  reported "Tudo funcionando" ("everything works").
+
 ## [0.1.0] - 2026-12-02
 
 The first release: Tag Studio for Windows, the CardputerZero app, and the libraries for other programs.

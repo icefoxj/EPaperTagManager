@@ -6,9 +6,8 @@ rules behind it are in `docs/design.md`; the libraries for other programs are in
 app has its own page: `docs/manual/cardputerzero.md`.
 
 > Status (2026-12-02): the protocol, the orientation of both tags and the refresh on link close were confirmed on
-> tag A and tag B with the console app that Tag Studio's Bluetooth code comes from. Sends from Tag Studio itself
-> have not been tried on a tag yet (`docs/design.md` §12); everything else was checked with the simulated tag and
-> the tests.
+> tag A and tag B with the console app that Tag Studio's Bluetooth code comes from. Tag Studio 0.1.0 then sent to
+> both tags (`docs/design.md` §12); everything else was checked with the simulated tag and the tests.
 
 ## 1. What you need
 
