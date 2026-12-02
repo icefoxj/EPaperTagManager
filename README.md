@@ -59,7 +59,7 @@ is not in the repository): `dotnet publish src/TagStudio -c Release -p:PublishPr
 [GitHub release](https://github.com/icefoxj/EPaperTagManager/releases) has `TagStudio.exe`, `eptag.exe` and the
 CardputerZero's `.deb`.
 
-The C++ library and the Linux `eptag` (WSL Ubuntu 24.04 with `g++`, `g++-aarch64-linux-gnu`, `qemu-user-static`;
+The C++ library and the Linux `eptag` (WSL Ubuntu 24.04 with `g++`, `g++-aarch64-linux-gnu`, `qemu-user` or `qemu-user-static`;
 MinGW gcc 6.3 builds the portable part on Windows):
 
 ```bash

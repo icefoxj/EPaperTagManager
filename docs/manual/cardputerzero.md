@@ -288,7 +288,7 @@ With `XDG_CONFIG_HOME` set, the first three are under `$XDG_CONFIG_HOME/et01` in
 
 ## 11. Building it
 
-In WSL (Ubuntu 24.04) or on Linux, with `g++`, `g++-aarch64-linux-gnu`, `dpkg-dev` and `qemu-user-static`:
+In WSL (Ubuntu 24.04) or on Linux, with `g++`, `g++-aarch64-linux-gnu`, `dpkg-dev` and `qemu-user` (`qemu-user-static` on older Ubuntu):
 
 ```bash
 bash cardputerzero/build.sh              # static arm64 et01, its self-test under qemu, eptag checks, the .deb

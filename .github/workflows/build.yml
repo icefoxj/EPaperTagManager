@@ -54,7 +54,7 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu qemu-user-static
+          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu qemu-user
       - name: Build and test
         run: bash lib/eptag/build.sh
 
@@ -67,7 +67,7 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu dpkg-dev qemu-user-static
+          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu dpkg-dev qemu-user
       - name: Self-test on the host
         run: CXX=g++ bash cardputerzero/build.sh
       - name: arm64 build, self-test under qemu and the .deb

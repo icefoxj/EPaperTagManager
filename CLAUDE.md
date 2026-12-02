@@ -105,7 +105,7 @@ bash lib/eptag/build.sh --mingw          # Git Bash, MinGW gcc 6.3: the portable
 # eptag (Windows or Linux): list, text, image, design, test; --simulate runs a simulated tag, --no-send only draws
 eptag design templates/status.eptag --tag NEMR92943940 --set percent=47 --simulate --verbose
 
-# The CardputerZero app (WSL: g++, g++-aarch64-linux-gnu, dpkg-dev, qemu-user-static)
+# The CardputerZero app (WSL: g++, g++-aarch64-linux-gnu, dpkg-dev, qemu-user or qemu-user-static)
 wsl -d Ubuntu-24.04 -u root -- bash -lc "cd /mnt/e/GitHub/EPaperTagManager && bash cardputerzero/build.sh"
 #   CXX=g++ bash cardputerzero/build.sh       host build + self-test (build/host/et01)
 #   bash cardputerzero/build.sh --previews    docs/img/et01-*.png and packaging/et01_100.png
@@ -259,6 +259,9 @@ docs/                    design.md (the contract), library.md (for programmers),
 - **CardputerZero static build:** glibc is linked statically, so use numeric addresses only (no NSS); no D-Bus or
   BlueZ libraries (§13.3). `dpkg-deb` refuses a staging directory on a Windows drive, so `build.sh` stages in
   `mktemp -d`.
+- **qemu on CI:** `ubuntu-latest` has no `qemu-user-static` package any more (the first CI run failed on it,
+  2026-12-02). CI installs `qemu-user`; both build scripts take `qemu-aarch64-static` or `qemu-aarch64`, and with
+  `CI` set they fail instead of skipping the arm64 tests.
 - **The launcher keeps reading the keyboard** while an app runs, and holding ESC sends SIGTERM. `et01` saves the
   session on SIGTERM. The keyboard is never grabbed.
 - **MinGW 6.3:** keep `lib/eptag/src` C++14, with no `std::to_string`, no `%lld` and no threads. Linux headers

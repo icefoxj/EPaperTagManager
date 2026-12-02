@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds ET-01 E-Paper Tags (et01) for the M5Stack CardputerZero (Debian on a
 # Raspberry Pi CM0, arm64) and its .deb, on Linux or WSL with an aarch64 cross
-# compiler (sudo apt install g++-aarch64-linux-gnu dpkg-dev qemu-user-static):
+# compiler (sudo apt install g++-aarch64-linux-gnu dpkg-dev, and qemu-user or qemu-user-static):
 #
 #   cardputerzero/build.sh             build/et01 (static arm64) and
 #                                      build/et01-epaper-tags_<version>_arm64.deb, then
-#                                      et01 --selftest under qemu-aarch64-static (when installed)
+#                                      et01 --selftest under qemu-aarch64 (when installed)
 #   CXX=g++ cardputerzero/build.sh     build/host/et01 for this PC, then et01 --selftest
 #   cardputerzero/build.sh --previews  the host build, then the screens as docs/img/et01-*.png
 #                                      and the launcher icon packaging/et01_100.png
@@ -88,8 +88,11 @@ echo "built $out/et01 ($(stat -c %s "$out/et01") bytes)"
 # ---------------------------------------------------------------- tests
 run=("$out/et01")
 if [ "$arch" = arm64 ]; then
-    if command -v qemu-aarch64-static > /dev/null; then run=(qemu-aarch64-static "$out/et01")
-    else run=(); echo "(qemu-aarch64-static not found: the arm64 self-test is skipped)"; fi
+    # qemu-user-static (older Ubuntu) or qemu-user (newer: its qemu-aarch64 runs the static binary too)
+    qemu="$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)"
+    if [ -n "$qemu" ]; then run=("$qemu" "$out/et01")
+    elif [ -n "${CI:-}" ]; then echo "qemu-aarch64 not found: CI must run the arm64 self-test" >&2; exit 1
+    else run=(); echo "(qemu-aarch64 not found: the arm64 self-test is skipped)"; fi
 fi
 if [ "${#run[@]}" -gt 0 ]; then
     work="$(mktemp -d)"
@@ -97,7 +100,7 @@ if [ "${#run[@]}" -gt 0 ]; then
     (cd "$work" && "${run[@]}" --selftest)
     # The same binary as the eptag command (a symlink named eptag, as the package installs it)
     ln -s "$out/et01" "$work/eptag"
-    if [ "$arch" = arm64 ]; then eptag=(qemu-aarch64-static "$work/eptag"); else eptag=("$work/eptag"); fi
+    if [ "$arch" = arm64 ]; then eptag=("$qemu" "$work/eptag"); else eptag=("$work/eptag"); fi
     echo "eptag through the et01 binary: render and a simulated send"
     XDG_CONFIG_HOME="$work/config" "${eptag[@]}" render --tag NEMR92129491 --design "$root/templates/status.eptag" \
         --set percent=80 --preview "$work/s.png" > /dev/null

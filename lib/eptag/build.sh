@@ -108,21 +108,24 @@ if command -v "$ARM_CXX" > /dev/null; then
                              "${TOOL[@]}" tools/main.cpp)"
     "$ARM_CXX" "${AOBJS[@]}" -static -s -o build/arm64/eptag
     echo "built build/arm64/eptag ($(stat -c %s build/arm64/eptag) bytes, static)"
-    if command -v qemu-aarch64-static > /dev/null; then
+    # qemu-user-static (older Ubuntu) or qemu-user (newer: its qemu-aarch64 runs the static binaries too)
+    QEMU="$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)"
+    if [ -z "$QEMU" ] && [ -n "${CI:-}" ]; then echo "qemu-aarch64 not found: CI must run the arm64 tests" >&2; exit 1; fi
+    if [ -n "$QEMU" ]; then
         # The tests on arm64 too: the renderer must not fuse multiply-adds there
         EXTRA=(-DEPTAG_ROOT="\"$ROOT\"")
         read -r -a ATOBJS <<< "$(compile "$ARM_CXX" build/arm64-test "${CORE[@]}" "${PORTABLE_BLE[@]}" "${TESTS[@]}")"
         "$ARM_CXX" "${ATOBJS[@]}" -static -o build/arm64-test/eptag_tests
-        echo "running build/arm64-test/eptag_tests (qemu)"
-        (cd build/arm64-test && qemu-aarch64-static ./eptag_tests)
+        echo "running build/arm64-test/eptag_tests (qemu: $QEMU)"
+        (cd build/arm64-test && "$QEMU" ./eptag_tests)
         EXTRA=()
         SMOKE="$(mktemp -d)"
         echo "smoke test (qemu): eptag --simulate send --tag NEMR92943940 --test --preview ..."
-        XDG_CONFIG_HOME="$SMOKE" qemu-aarch64-static build/arm64/eptag --simulate send --tag NEMR92943940 --test \
+        XDG_CONFIG_HOME="$SMOKE" "$QEMU" build/arm64/eptag --simulate send --tag NEMR92943940 --test \
             --no-send --preview "$SMOKE/t0.png"
-        XDG_CONFIG_HOME="$SMOKE" qemu-aarch64-static build/arm64/eptag --simulate send --tag NEMR92943940 --test \
+        XDG_CONFIG_HOME="$SMOKE" "$QEMU" build/arm64/eptag --simulate send --tag NEMR92943940 --test \
             --preview "$SMOKE/t.png"
-        XDG_CONFIG_HOME="$SMOKE" qemu-aarch64-static build/arm64/eptag render --tag NEMR92129491 \
+        XDG_CONFIG_HOME="$SMOKE" "$QEMU" build/arm64/eptag render --tag NEMR92129491 \
             --design ../../templates/status.eptag --set percent=80 --preview "$SMOKE/s.png"
         test -s "$SMOKE/t.png" && test -s "$SMOKE/s.png" && test -s "$SMOKE/et01/tags.conf"
         echo "smoke test passed"
