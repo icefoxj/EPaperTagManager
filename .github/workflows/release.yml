@@ -1,0 +1,66 @@
+name: Release
+
+# A version tag (vX.Y.Z) reruns the build workflow (tests, TagStudio.exe and its smoke test, eptag.exe, the
+# CardputerZero .deb), then publishes a GitHub release with them. The notes are the tag's section of CHANGELOG.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: EPaperTags-win-x64
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: EPaperTags-cardputerzero
+          path: dist
+      - name: Release notes from CHANGELOG.md
+        id: notes
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          awk -v v="$ver" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            /^\[[^]]*\]: / { exit }
+            found
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $ver" >&2
+            exit 1
+          fi
+          cat >> notes.md <<'NOTES'
+
+          ### Download
+
+          | File | Contents |
+          |---|---|
+          | `TagStudio.exe` | **ET-01 Tag Studio** for Windows 10/11 x64: one self-contained file, nothing to install. Its first start unpacks it to `%TEMP%\.net\TagStudio`. The file is not signed, so Windows SmartScreen may ask before it runs. |
+          | `eptag.exe` | the Windows command line (`docs/library.md`); it needs the .NET 11 Runtime |
+          | `et01-epaper-tags_<ver>_arm64.deb` | the M5Stack CardputerZero app (Debian arm64): adds **E-Paper Tags** to its launcher menu, and the `eptag` command |
+
+          CardputerZero: copy the `.deb` to the device and run `sudo apt install ./et01-epaper-tags_<ver>_arm64.deb`.
+          If a scan finds nothing, Bluetooth may be soft-blocked: `sudo rfkill unblock bluetooth`. The manual is
+          `docs/manual/cardputerzero.md`; Tag Studio's is `docs/manual/README.md`.
+          NOTES
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: ET-01 EPaperTagManager ${{ steps.notes.outputs.ver }}
+          body_path: notes.md
+          files: |
+            dist/TagStudio.exe
+            dist/eptag.exe
+            dist/*.deb
+          fail_on_unmatched_files: true

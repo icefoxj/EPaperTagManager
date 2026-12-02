@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The portable core: profiles, quantizer, encoder, upload protocol, simulated tag, the design format and its
+    renderer (docs/design.md §5-§6). No Windows APIs, so it runs anywhere .NET runs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>EPaperTags.Core</RootNamespace>
+    <Description>ET-01: draw, encode and upload images to Gicisky / PICKSMART BLE e-paper tags (portable core).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The embedded fonts (SIL OFL 1.1, fonts/README.md) and the built-in design templates -->
+    <EmbeddedResource Include="..\..\fonts\*.ttf" LogicalName="fonts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\templates\*.eptag" LogicalName="templates/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

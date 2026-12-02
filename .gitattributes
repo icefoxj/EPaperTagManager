@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+# Windows-only files keep CRLF
+*.sln text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary data: never touch the bytes
+*.png binary
+*.ico binary
+*.ttf binary
+*.bin binary
+*.rgba binary
+*.ppm binary
+*.deb binary

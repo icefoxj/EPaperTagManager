@@ -1,14 +1,35 @@
+# .NET
 bin/
 obj/
 .vs/
 *.user
 TestResults/
 
-# Fontes de referência clonadas (ver README)
-referencias/
+# The published TagStudio.exe, always the latest build (CLAUDE.md, "Releases"): each version's goes to its GitHub
+# release, not into the repository
+/release/
 
-# Prévias geradas com --previa
-previas/
+# Generated previews and screenshots (tests, tools)
+artifacts/
 
-# Ambiente Python das ferramentas de vetores
-tools/vetores/.venv/
+# C++ library and CardputerZero builds
+lib/eptag/build/
+cardputerzero/build/
+*.deb
+*.o
+*.a
+
+# Reference sources cloned to regenerate the vectors (see the README)
+references/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

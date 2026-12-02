@@ -1,0 +1,40 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 250,
+  "height": 122,
+  "background": "white",
+  "name": "Message",
+  "elements": [
+    {
+      "type": "text",
+      "id": "message",
+      "x": 7,
+      "y": 6,
+      "w": 236,
+      "h": 95,
+      "text": "Hello!",
+      "font": "sans",
+      "bold": true,
+      "size": 61,
+      "color": "black",
+      "align": "center",
+      "valign": "middle",
+      "wrap": true,
+      "fit": true,
+      "lineSpacing": 1
+    },
+    {
+      "type": "rect",
+      "id": "underline",
+      "x": 51,
+      "y": 107,
+      "w": 149,
+      "h": 6,
+      "fill": "red",
+      "stroke": "none",
+      "strokeWidth": 1,
+      "cut": 3
+    }
+  ]
+}

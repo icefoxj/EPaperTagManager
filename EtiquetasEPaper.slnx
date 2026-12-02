@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Etiquetas.Cli/Etiquetas.Cli.csproj" />
-    <Project Path="src/Etiquetas.Core/Etiquetas.Core.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Etiquetas.Tests/Etiquetas.Tests.csproj" />
-  </Folder>
-</Solution>

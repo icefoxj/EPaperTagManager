@@ -1,0 +1,39 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 296,
+  "height": 128,
+  "background": "white",
+  "name": "Bitmap",
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 296,
+      "h": 64,
+      "fill": "black",
+      "stroke": "none",
+      "strokeWidth": 1,
+      "cut": 0
+    },
+    {
+      "type": "bitmap",
+      "id": "paint",
+      "x": 10,
+      "y": 10,
+      "w": 37,
+      "h": 100,
+      "data": "GxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwA=="
+    },
+    {
+      "type": "bitmap",
+      "id": "paint",
+      "x": 280,
+      "y": 100,
+      "w": 37,
+      "h": 100,
+      "data": "GxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwBsbGxsbGxsbGwBsbGxsbGxsbGxAsbGxsbGxsbGxgMbGxsbGxsbGxsAbGxsbGxsbGxsAbGxsbGxsbGxsQLGxsbGxsbGxsYDGxsbGxsbGxsbAGxsbGxsbGxsbAGxsbGxsbGxsbECxsbGxsbGxsbGAxsbGxsbGxsbGwA=="
+    }
+  ]
+}

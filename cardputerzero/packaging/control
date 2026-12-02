@@ -1,0 +1,15 @@
+Package: et01-epaper-tags
+Version: @VERSION@
+Architecture: arm64
+Maintainer: icefoxj <icefoxj@users.noreply.github.com>
+Depends: libcap2-bin
+Section: utils
+Priority: optional
+Homepage: https://github.com/icefoxj/EPaperTagManager
+Description: ET-01 E-Paper Tags for the CardputerZero
+ Design, paint and send images to Gicisky / PICKSMART Bluetooth e-paper tags
+ (black, white and red) from the CardputerZero's launcher: text with
+ {placeholders}, rectangles, ellipses, lines, bars and pictures edited from
+ the keyboard, built-in templates, a paint layer in the three inks, a tag
+ registry with a scan, and the upload over Bluetooth LE. The same binary is
+ the eptag command line (/usr/bin/eptag). ESC returns to the menu.

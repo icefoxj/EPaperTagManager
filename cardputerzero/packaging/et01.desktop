@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=E-Paper Tags
+Exec=/usr/share/APPLaunch/bin/et01
+Terminal=false
+Icon=share/images/et01_100.png
+Type=Application

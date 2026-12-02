@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  # .NET: the core library (profiles, encoder, protocol, design format, renderer), the Windows library, eptag.exe,
+  # Tag Studio and their tests (reference vectors, render fixtures, the editor's view model, simulated sends)
+  dotnet:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "11.0.x"
+      - name: Build (warnings are errors)
+        run: dotnet build EPaperTags.slnx -c Release
+      - name: Tests
+        run: dotnet test EPaperTags.slnx -c Release --no-build
+      - name: Publish Tag Studio (one self-contained file, release/) and eptag.exe (single file, framework-dependent)
+        run: |
+          dotnet publish src/TagStudio -c Release -p:PublishProfile=Release
+          dotnet publish src/EPaperTags.Cli -c Release -r win-x64 -p:PublishSingleFile=true --self-contained false -o out
+          Copy-Item release/TagStudio.exe out/
+      # Building is not enough: a WPF single file can fail at start (dotnet/wpf#11842, see Release.pubxml)
+      - name: Smoke test, the published TagStudio.exe starts (screenshot mode writes a PNG and exits)
+        shell: pwsh
+        run: |
+          $p = Start-Process out/TagStudio.exe -PassThru -ArgumentList '--screenshot', 'smoke.png', '--tab', 'design', '--design', 'templates/status.eptag'
+          if (-not $p.WaitForExit(180000)) { Stop-Process -Id $p.Id -Force; throw 'TagStudio.exe did not exit within 3 min' }
+          if (Test-Path smoke.png.error.txt) { Get-Content smoke.png.error.txt; throw 'screenshot mode failed' }
+          if (-not (Test-Path smoke.png)) { throw "no screenshot written (exit code $($p.ExitCode))" }
+          Get-Item smoke.png | Select-Object Name, Length
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EPaperTags-win-x64
+          path: |
+            out/TagStudio.exe
+            out/eptag.exe
+            out/tags.json
+
+  # The C++ library: tests (render fixtures against the C# renderer), eptag for the host and static arm64, the arm64
+  # tests and a smoke test under qemu
+  eptag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu qemu-user-static
+      - name: Build and test
+        run: bash lib/eptag/build.sh
+
+  # The CardputerZero app: the static arm64 et01, its self-test and the eptag checks under qemu, and the .deb
+  cardputerzero:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ g++-aarch64-linux-gnu dpkg-dev qemu-user-static
+      - name: Self-test on the host
+        run: CXX=g++ bash cardputerzero/build.sh
+      - name: arm64 build, self-test under qemu and the .deb
+        run: bash cardputerzero/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EPaperTags-cardputerzero
+          path: cardputerzero/build/*.deb

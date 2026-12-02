@@ -1,0 +1,25 @@
+# Values each fixture is drawn with (key=value per line), and the red flag
+shapes: red=1
+shapes-bw: red=0
+text-sans: red=1
+text-tech: red=1
+text-mech: red=1
+text-layout: red=1
+bars: red=1 a=47 b=%2012%2C5%20 show=yes hide=Off
+image: red=1
+image-bw: red=0
+bitmap: red=1
+template-message: red=1
+template-message-250x122: red=1
+template-badge: red=1
+template-badge-250x122: red=1
+template-price: red=1
+template-price-250x122: red=1
+template-shelf: red=1
+template-shelf-250x122: red=1
+template-status: red=1
+template-status-250x122: red=1
+testpattern-0033: red=1
+testpattern-410B: red=1
+textcard-0033: red=1
+textcard-410B: red=1

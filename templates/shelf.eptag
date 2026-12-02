@@ -1,0 +1,21 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 296,
+  "height": 128,
+  "background": "white",
+  "name": "Shelf label",
+  "elements": [
+    { "type": "rect", "id": "frame", "x": 2, "y": 2, "w": 292, "h": 124, "fill": "none", "stroke": "black",
+      "strokeWidth": 2, "cut": 10 },
+    { "type": "text", "id": "code", "x": 14, "y": 10, "w": 180, "h": 60, "text": "A-12", "font": "tech", "bold": true,
+      "size": 58, "fit": true, "valign": "middle" },
+    { "type": "rect", "id": "chip", "x": 200, "y": 14, "w": 82, "h": 26, "fill": "red", "stroke": "none", "cut": 5 },
+    { "type": "text", "id": "chip-text", "x": 200, "y": 14, "w": 82, "h": 26, "text": "BIN", "font": "mech", "bold": true,
+      "size": 18, "color": "white", "align": "center", "valign": "middle" },
+    { "type": "text", "id": "description", "x": 14, "y": 74, "w": 268, "h": 24, "text": "M3 x 8 socket head screws",
+      "font": "sans", "size": 20, "fit": true, "valign": "middle" },
+    { "type": "text", "id": "quantity", "x": 14, "y": 98, "w": 268, "h": 22, "text": "QTY 250", "font": "sans",
+      "bold": true, "size": 18, "valign": "middle" }
+  ]
+}

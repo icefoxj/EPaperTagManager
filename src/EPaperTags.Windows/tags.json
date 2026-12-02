@@ -1,0 +1,13 @@
+{
+  // Known tags, by the name they advertise over Bluetooth (docs/design.md §7).
+  //   "type":        the type code in hexadecimal (README, "Tags").
+  //   "mirror":      true or false, overrides the profile's mirror (optional).
+  //   "resolution":  "128x296", overrides the scan canvas size (optional).
+  //   "shift":       rows to move the image down (negative: up) (optional).
+  //   "invert":      true to turn the image 180° (optional).
+  // Command-line options win over this file. Tag Studio edits it in its TAGS tab.
+  "tags": {
+    "NEMR92943940": { "description": "Tag A, 2.9\" BWR", "type": "0033" },
+    "NEMR92129491": { "description": "Tag B, 2.1\" BWR", "type": "410B" }
+  }
+}

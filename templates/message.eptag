@@ -1,0 +1,13 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 296,
+  "height": 128,
+  "background": "white",
+  "name": "Message",
+  "elements": [
+    { "type": "text", "id": "message", "x": 8, "y": 6, "w": 280, "h": 100, "text": "Hello!", "font": "sans", "bold": true,
+      "size": 72, "fit": true, "wrap": true, "align": "center", "valign": "middle", "color": "black" },
+    { "type": "rect", "id": "underline", "x": 60, "y": 112, "w": 176, "h": 6, "fill": "red", "stroke": "none", "cut": 3 }
+  ]
+}

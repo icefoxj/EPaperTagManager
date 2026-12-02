@@ -1,0 +1,130 @@
+[
+  {
+    "type": "402B",
+    "width": "128",
+    "height": "296",
+    "mirror": true,
+    "secondColor": true,
+    "compression": false
+  },
+  {
+    "type": "410B",
+    "width": "128",
+    "height": "250",
+    "mirror": true,
+    "secondColor": true,
+    "compression": false
+  },
+  {
+    "type": "4109",
+    "width": "128",
+    "height": "250",
+    "mirror": true,
+    "secondColor": false,
+    "compression": false
+  },
+  {
+    "type": "0032",
+    "width": "128",
+    "height": "296",
+    "mirror": false,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "0030",
+    "width": "128",
+    "height": "296",
+    "mirror": false,
+    "secondColor": false,
+    "compression": true
+  },
+  {
+    "type": "0033",
+    "width": "128",
+    "height": "296",
+    "mirror": false,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "010B",
+    "width": "128",
+    "height": "250",
+    "mirror": true,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "000B",
+    "width": "104",
+    "height": "212",
+    "mirror": true,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "0028",
+    "width": "128",
+    "height": "296",
+    "mirror": true,
+    "secondColor": false,
+    "compression": true
+  },
+  {
+    "type": "40A0",
+    "width": "132",
+    "height": "250",
+    "mirror": true,
+    "secondColor": false,
+    "compression": false
+  },
+  {
+    "type": "0049",
+    "width": "400",
+    "height": "300",
+    "mirror": true,
+    "secondColor": false,
+    "compression": true
+  },
+  {
+    "type": "004B",
+    "width": "400",
+    "height": "300",
+    "mirror": true,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "0129",
+    "width": "800",
+    "height": "480",
+    "mirror": true,
+    "secondColor": false,
+    "compression": true
+  },
+  {
+    "type": "012B",
+    "width": "800",
+    "height": "480",
+    "mirror": true,
+    "secondColor": true,
+    "compression": true
+  },
+  {
+    "type": "0FE0",
+    "width": "",
+    "height": "",
+    "mirror": true,
+    "secondColor": false,
+    "compression": true
+  },
+  {
+    "type": "FFFF",
+    "width": "",
+    "height": "",
+    "mirror": true,
+    "secondColor": false,
+    "compression": false
+  }
+]

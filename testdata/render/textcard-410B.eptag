@@ -1,0 +1,27 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 250,
+  "height": 128,
+  "background": "white",
+  "name": "Text",
+  "elements": [
+    {
+      "type": "text",
+      "x": 4,
+      "y": 4,
+      "w": 242,
+      "h": 114,
+      "text": "Gicisky tag B",
+      "font": "sans",
+      "bold": true,
+      "size": 46,
+      "color": "black",
+      "align": "center",
+      "valign": "middle",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    }
+  ]
+}

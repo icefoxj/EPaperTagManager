@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Windows layer: WinRT Bluetooth (scan, connect, GATT), the high-level TagClient and the WIC picture decoder.
+    The windows10.0.19041.0 suffix gives access to the WinRT APIs. Used by the console app and Tag Studio, and by
+    any other Windows program that wants to put an image on a tag (docs/library.md).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>EPaperTags.Windows</RootNamespace>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <Description>ET-01: Bluetooth LE transport and client for Gicisky / PICKSMART e-paper tags on Windows.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EPaperTags.Core\EPaperTags.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The default tag list, copied to %APPDATA%\EPaperTags\tags.json on first use -->
+    <None Include="tags.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

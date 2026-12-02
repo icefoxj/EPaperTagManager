@@ -1,0 +1,61 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 296,
+  "height": 128,
+  "background": "white",
+  "name": "Text",
+  "elements": [
+    {
+      "type": "text",
+      "x": 4,
+      "y": 4,
+      "w": 288,
+      "h": 40,
+      "text": "HELLO",
+      "font": "sans",
+      "bold": true,
+      "size": 33,
+      "color": "black",
+      "align": "center",
+      "valign": "middle",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    },
+    {
+      "type": "text",
+      "x": 4,
+      "y": 44,
+      "w": 288,
+      "h": 40,
+      "text": "SALE 50%",
+      "font": "sans",
+      "bold": true,
+      "size": 33,
+      "color": "red",
+      "align": "center",
+      "valign": "middle",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    },
+    {
+      "type": "text",
+      "x": 4,
+      "y": 84,
+      "w": 288,
+      "h": 40,
+      "text": "ET-01",
+      "font": "sans",
+      "bold": true,
+      "size": 33,
+      "color": "black",
+      "align": "center",
+      "valign": "middle",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+#!/bin/sh
+# ET-01 E-Paper Tags: give the binary the Bluetooth capabilities it needs to
+# scan and connect without root (dpkg does not keep file capabilities).
+# /usr/bin/eptag is a link to the same file, so it gets them too.
+set -e
+if [ "$1" = "configure" ]; then
+    bin=/usr/share/APPLaunch/bin/et01
+    if command -v setcap > /dev/null 2>&1; then
+        if ! setcap cap_net_admin,cap_net_raw+ep "$bin"; then
+            echo "et01: setcap failed; run: sudo setcap cap_net_admin,cap_net_raw+ep $bin" >&2
+        fi
+    else
+        echo "et01: setcap not found: sudo apt install libcap2-bin, then" >&2
+        echo "      sudo setcap cap_net_admin,cap_net_raw+ep $bin" >&2
+    fi
+fi
+exit 0

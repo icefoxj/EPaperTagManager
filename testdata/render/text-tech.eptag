@@ -1,0 +1,72 @@
+{
+  "format": "eptag-design",
+  "version": 1,
+  "width": 296,
+  "height": 128,
+  "background": "red",
+  "name": "Tech",
+  "elements": [
+    {
+      "type": "rect",
+      "x": 4,
+      "y": 4,
+      "w": 288,
+      "h": 120,
+      "fill": "white",
+      "stroke": "black",
+      "strokeWidth": 2,
+      "cut": 12
+    },
+    {
+      "type": "text",
+      "x": 12,
+      "y": 8,
+      "w": 276,
+      "h": 16,
+      "text": "Chakra Petch 11: ET-01 TAG STUDIO 2026",
+      "font": "tech",
+      "bold": false,
+      "size": 11,
+      "color": "black",
+      "align": "left",
+      "valign": "top",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    },
+    {
+      "type": "text",
+      "x": 12,
+      "y": 24,
+      "w": 276,
+      "h": 30,
+      "text": "47% ETA 14:32",
+      "font": "tech",
+      "bold": true,
+      "size": 26,
+      "color": "black",
+      "align": "left",
+      "valign": "top",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    },
+    {
+      "type": "text",
+      "x": 12,
+      "y": 54,
+      "w": 276,
+      "h": 66,
+      "text": "1:25",
+      "font": "tech",
+      "bold": true,
+      "size": 64,
+      "color": "red",
+      "align": "left",
+      "valign": "top",
+      "wrap": false,
+      "fit": false,
+      "lineSpacing": 1
+    }
+  ]
+}

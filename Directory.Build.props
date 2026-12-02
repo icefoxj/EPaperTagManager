@@ -1,0 +1,13 @@
+<Project>
+  <!-- Shared settings of the .NET projects. The version is the project's one version (CLAUDE.md, "Keep in sync"). -->
+  <PropertyGroup>
+    <LangVersion>15</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Product>ET-01 EPaperTagManager</Product>
+    <Company>3D Tesla</Company>
+    <Copyright>© 2026 Marcelo Jarretta, MIT License</Copyright>
+  </PropertyGroup>
+</Project>

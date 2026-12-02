@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EPaperTags.Core/EPaperTags.Core.csproj" />
+    <Project Path="src/EPaperTags.Windows/EPaperTags.Windows.csproj" />
+    <Project Path="src/EPaperTags.Cli/EPaperTags.Cli.csproj" />
+    <Project Path="src/TagStudio/TagStudio.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EPaperTags.Tests/EPaperTags.Tests.csproj" />
+    <Project Path="tests/TagStudio.Tests/TagStudio.Tests.csproj" />
+  </Folder>
+</Solution>
