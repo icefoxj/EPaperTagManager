@@ -61,23 +61,29 @@ public:
 };
 
 struct GattHandles {
-    uint16_t serviceUuid = 0;      // 0xFEF0, 0xFDF0 or 0xFCF0
+    Protocol protocol = Protocol::PickSmart;
+    uint16_t serviceUuid = 0;      // 0xFEF0, 0xFDF0 or 0xFCF0; 0 for the XTE service (128-bit)
     uint16_t service = 0, serviceEnd = 0;
-    uint16_t command = 0;          // FEF1's value handle
+    uint16_t command = 0;          // FEF1's value handle; XTE: the write characteristic's
     uint8_t  commandProps = 0;
-    uint16_t image = 0;            // FEF2's value handle
+    uint16_t image = 0;            // FEF2's value handle; XTE: the write characteristic again
     uint8_t  imageProps = 0;
-    uint16_t cccd = 0;             // FEF1's client characteristic configuration
+    uint16_t notify = 0;           // where the replies come from: FEF1, or XTE's notify characteristic
+    uint8_t  notifyProps = 0;
+    uint16_t cccd = 0;             // the notify characteristic's client characteristic configuration
 };
 
 class GattClient : public Transport {
 public:
     static const int kWantedMtu = 247;   // 244-byte writes: a 4-byte index + 240 bytes
 
-    explicit GattClient(AttLink& link, const LogFn& log = LogFn()): link_(link), log_(log) {}
+    explicit GattClient(AttLink& link, const LogFn& log = LogFn(), Protocol protocol = Protocol::PickSmart)
+        : link_(link), log_(log) { h_.protocol = protocol; }
 
-    // MTU exchange, discovery (service FEF0, else FDF0, else FCF0; their +1
-    // and +2 characteristics), notifications on. False with a clear message.
+    // MTU exchange, discovery, notifications on. PickSmart: service FEF0, else
+    // FDF0, else FCF0, and their +1 and +2 characteristics. Poshiji: the XTE
+    // service and its write and notify characteristics (128-bit UUIDs). False
+    // with a clear message.
     bool open(std::string* err);
 
     int                mtu() const { return mtu_; }
@@ -115,7 +121,7 @@ private:
     LogFn                            log_;
     int                              mtu_ = 23;
     GattHandles                      h_;
-    uint16_t                         nextDecl_ = 0;   // the declaration after FEF1's (bounds its descriptors)
+    uint16_t                         nextDecl_ = 0;   // the declaration after the notify one's (bounds its descriptors)
     std::deque<std::vector<uint8_t>> notes_;
 };
 

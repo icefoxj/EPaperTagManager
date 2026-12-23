@@ -57,8 +57,8 @@ enum class SendState : uint8_t { Ready, Running, Done, Failed };
 // The fields of the PROPERTIES panel (and of the design itself)
 enum class Field : uint8_t {
     Name, Background, Text, Font, Size, Bold, Color, Align, VAlign, Wrap, Fit, LineSpacing, Fill, Stroke, StrokeWidth,
-    Cut, Value, Max, ImgFit, Dither, Threshold, Red, Invert, Brightness, Contrast, X, Y, W, H, X1, Y1, X2, Y2, Id,
-    ShowIf
+    Cut, Value, Max, ImgFit, Dither, Threshold, Red, Yellow, Invert, Brightness, Contrast, X, Y, W, H, X1, Y1, X2, Y2,
+    Id, ShowIf
 };
 enum class FieldKind : uint8_t { Text, Int, Number, Choice };
 
@@ -96,8 +96,7 @@ struct TagRow {
     std::string sizeText;           // "296X128"
     bool        seen = false;       // in the last scan
     int         rssi = 0;
-    bool        hasBattery = false;
-    double      batteryVolts = 0;
+    std::string battery;            // "3.0V" (PickSmart) or "99%" (Poshiji), empty when not advertised
     std::string lastSent;           // "15:04" or "12-01", "" never; simulated sends are marked
     bool        lastSentSimulated = false;
 };
@@ -218,7 +217,7 @@ public:
 
     // paint
     int  cursorX = 0, cursorY = 0;
-    int  ink = 2;                   // bitmap values: 0 transparent (eraser), 1 white, 2 black, 3 red
+    int  ink = 2;                   // bitmap values: 0 transparent (eraser), 1 white, 2 black, 3 red, 4 yellow
     int  brush = 1;
     bool penDown = false;
     bool lineAnchor = false;

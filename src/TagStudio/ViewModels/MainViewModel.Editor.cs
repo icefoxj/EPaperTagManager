@@ -155,6 +155,7 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(InkBlack));
                 OnPropertyChanged(nameof(InkWhite));
                 OnPropertyChanged(nameof(InkRed));
+                OnPropertyChanged(nameof(InkYellow));
             }
         }
     }
@@ -162,6 +163,7 @@ public sealed partial class MainViewModel
     public bool InkBlack { get => _ink == Ink.Black; set { if (value) CurrentInk = Ink.Black; } }
     public bool InkWhite { get => _ink == Ink.White; set { if (value) CurrentInk = Ink.White; } }
     public bool InkRed { get => _ink == Ink.Red; set { if (value) CurrentInk = Ink.Red; } }
+    public bool InkYellow { get => _ink == Ink.Yellow; set { if (value) CurrentInk = Ink.Yellow; } }
 
     public int PenSize
     {
@@ -720,7 +722,13 @@ public sealed partial class MainViewModel
 
     private byte PaintValue => _tool == Tool.Eraser
         ? BitmapElement.Transparent
-        : _ink switch { Ink.White => BitmapElement.White, Ink.Red => BitmapElement.Red, _ => BitmapElement.Black };
+        : _ink switch
+        {
+            Ink.White => BitmapElement.White,
+            Ink.Red => BitmapElement.Red,
+            Ink.Yellow => BitmapElement.Yellow,
+            _ => BitmapElement.Black,
+        };
 
     /// <summary>Paints a line of brush squares from (x0, y0) to (x1, y1).</summary>
     private void PaintAt(int x0, int y0, int x1, int y1)

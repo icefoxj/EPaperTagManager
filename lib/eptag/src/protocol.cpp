@@ -292,4 +292,218 @@ UploadResult upload(Transport& transport, const std::vector<uint8_t>& payload, c
     return Uploader(transport, options, progress, log).run(payload);
 }
 
+// ---------------------------------------------------------------- Poshiji (XTE)
+
+namespace xte {
+
+// 00002760-08c2-11e1-9073-0e8ac72e1001 and its characteristics, little-endian
+const uint8_t kServiceUuid[16] = {0x01, 0x10, 0x2E, 0xC7, 0x8A, 0x0E, 0x73, 0x90,
+                                  0xE1, 0x11, 0xC2, 0x08, 0x60, 0x27, 0x00, 0x00};
+const uint8_t kWriteUuid[16] = {0x01, 0x00, 0x2E, 0xC7, 0x8A, 0x0E, 0x73, 0x90,
+                                0xE1, 0x11, 0xC2, 0x08, 0x60, 0x27, 0x00, 0x00};
+const uint8_t kNotifyUuid[16] = {0x02, 0x00, 0x2E, 0xC7, 0x8A, 0x0E, 0x73, 0x90,
+                                 0xE1, 0x11, 0xC2, 0x08, 0x60, 0x27, 0x00, 0x00};
+const std::vector<uint8_t> kStartReply = {0x01, 0xFF, 0xBD};
+const std::vector<uint8_t> kEndReply = {0x04, 0xFF};
+
+uint8_t checksum(const uint8_t* d, size_t n){
+    unsigned s = 0;
+    for (size_t i = 0; i < n; i++) s += d[i];
+    return static_cast<uint8_t>(s);
+}
+
+std::vector<uint8_t> command(const std::vector<uint8_t>& payload){
+    if (payload.size() > static_cast<size_t>(kMaxCommandPayload)) return {};
+    std::vector<uint8_t> f = {'X', 'T', 'E', 0x01, static_cast<uint8_t>(6 + payload.size()),
+                              checksum(payload.data(), payload.size())};
+    f.insert(f.end(), payload.begin(), payload.end());
+    return f;
+}
+
+std::vector<uint8_t> start(uint32_t n){
+    return command({kCommandStart, static_cast<uint8_t>(n >> 24), static_cast<uint8_t>(n >> 16),
+                    static_cast<uint8_t>(n >> 8), static_cast<uint8_t>(n)});
+}
+
+std::vector<uint8_t> end(){ return command({kCommandEnd, 0x00}); }
+
+int blockCount(size_t n){ return static_cast<int>((n + kBlockDataSize - 1) / kBlockDataSize); }
+
+std::vector<std::vector<uint8_t>> blocks(const std::vector<uint8_t>& obj){
+    const int count = blockCount(obj.size());
+    std::vector<std::vector<uint8_t>> out;
+    if (count < 1 || count > 255) return out;
+    for (int number = 0; number < count; number++){
+        const size_t offset = static_cast<size_t>(number) * kBlockDataSize;
+        const size_t length = obj.size() - offset < static_cast<size_t>(kBlockDataSize) ? obj.size() - offset
+                                                                                        : static_cast<size_t>(kBlockDataSize);
+        std::vector<uint8_t> payload;
+        payload.reserve(2 + length);
+        payload.push_back(static_cast<uint8_t>(count));
+        payload.push_back(static_cast<uint8_t>(number));
+        payload.insert(payload.end(), obj.begin() + offset, obj.begin() + offset + length);
+        const size_t total = 7 + payload.size();
+        std::vector<uint8_t> f = {'X', 'T', 'E', 0x02, static_cast<uint8_t>(total >> 8), static_cast<uint8_t>(total),
+                                  checksum(payload.data(), payload.size())};
+        f.insert(f.end(), payload.begin(), payload.end());
+        out.push_back(f);
+    }
+    return out;
+}
+
+std::vector<uint8_t> reply(const std::vector<uint8_t>& body){
+    std::vector<uint8_t> f = {'X', 'T', 'E', 0x04, static_cast<uint8_t>(6 + body.size()), checksum(body.data(), body.size())};
+    f.insert(f.end(), body.begin(), body.end());
+    return f;
+}
+
+int replyBody(const uint8_t* f, size_t n, std::vector<uint8_t>& body, std::string* err){
+    if (n < 4 || f[0] != 'X' || f[1] != 'T' || f[2] != 'E' || f[3] != 0x04) return 0;
+    if (n < 6){
+        if (err) *err = "the tag sent a truncated XTE reply";
+        return -1;
+    }
+    const size_t length = f[4];
+    if (length < 7 || length > n){
+        char s[96];
+        snprintf(s, sizeof(s), "the tag sent an XTE reply with a bad length (%u of %u bytes)", static_cast<unsigned>(length),
+                 static_cast<unsigned>(n));
+        if (err) *err = s;
+        return -1;
+    }
+    body.assign(f + 6, f + length);
+    if (checksum(body.data(), body.size()) != f[5]){
+        if (err) *err = "the tag sent an XTE reply with a bad checksum";
+        return -1;
+    }
+    return 1;
+}
+
+namespace {
+
+class XteUploader {
+public:
+    XteUploader(Transport& t, const UploadOptions& o, const ProgressFn& p, const LogFn& l): t_(t), o_(o), progress_(p), log_(l) {}
+
+    eptag::UploadResult run(const std::vector<uint8_t>& obj){
+        eptag::UploadResult r;
+        const uint32_t t0 = t_.nowMs();
+        char s[200];
+        if (obj.empty()){
+            r.error = "there is nothing to send";
+            return r;
+        }
+        const std::vector<std::vector<uint8_t>> frames = blocks(obj);
+        if (frames.empty()){
+            snprintf(s, sizeof(s), "an XTE object of %u bytes needs more than 255 blocks", static_cast<unsigned>(obj.size()));
+            r.error = s;
+            return r;
+        }
+        const int maxWrite = t_.maxWriteSize();
+        chunk_ = maxWrite >= 0 && maxWrite < o_.maxChunk ? maxWrite : o_.maxChunk;
+        if (chunk_ < o_.minChunk){
+            snprintf(s, sizeof(s), "this link writes only %d bytes at a time; an XTE tag needs at least %d", chunk_, o_.minChunk);
+            r.error = s;
+            return r;
+        }
+        snprintf(s, sizeof(s), "XTE object of %u bytes in %u blocks, written %d bytes at a time",
+                 static_cast<unsigned>(obj.size()), static_cast<unsigned>(frames.size()), chunk_);
+        log(s);
+        t_.sleepMs(o_.notifySettleMs);
+
+        if (!commandAndReply(start(static_cast<uint32_t>(obj.size())), kStartReply, "start", r.error)) return r;
+        // The blocks are not answered: the end command's reply says whether the tag has the picture
+        for (size_t i = 0; i < frames.size(); i++){
+            snprintf(s, sizeof(s), "-> block %u/%u (%u bytes): ", static_cast<unsigned>(i + 1),
+                     static_cast<unsigned>(frames.size()), static_cast<unsigned>(frames[i].size()));
+            log(s + packets::hex(frames[i].data(), 9) + " ...");
+            if (!writeFrame(frames[i], r.error)) return r;
+            r.sends++;
+            if (progress_){
+                eptag::UploadProgress p;
+                p.part = static_cast<int>(i);
+                p.partCount = static_cast<int>(frames.size());
+                progress_(p);
+            }
+        }
+        if (!commandAndReply(end(), kEndReply, "end", r.error)) return r;
+        r.ok = true;
+        r.partCount = static_cast<int>(frames.size());
+        r.partSize = kBlockDataSize;
+        r.elapsedMs = t_.nowMs() - t0;
+        return r;
+    }
+
+private:
+    void log(const std::string& m){
+        if (log_) log_(m);
+    }
+
+    bool writeFrame(const std::vector<uint8_t>& f, std::string& err){
+        for (size_t off = 0; off < f.size(); off += static_cast<size_t>(chunk_)){
+            if (off && o_.chunkGapMs > 0) t_.sleepMs(o_.chunkGapMs);
+            const size_t n = f.size() - off < static_cast<size_t>(chunk_) ? f.size() - off : static_cast<size_t>(chunk_);
+            if (!t_.writeCommand(f.data() + off, n, &err)) return false;
+        }
+        return true;
+    }
+
+    bool commandAndReply(const std::vector<uint8_t>& frame, const std::vector<uint8_t>& expected, const char* name,
+                         std::string& err){
+        t_.discardPending();
+        log("-> " + packets::hex(frame));
+        if (!writeFrame(frame, err)) return false;
+        const uint32_t start = t_.nowMs();
+        std::vector<uint8_t> data, body;
+        char s[240];
+        // Bounded too by the count, for a Transport whose clock does not move
+        for (int seen = 0; seen < 64; seen++){
+            const int left = o_.replyTimeoutMs - static_cast<int>(t_.nowMs() - start);
+            const int n = left > 0 ? t_.readNotification(data, left, &err) : 0;
+            if (n < 0) return false;
+            if (n == 0) break;
+            log("<- " + packets::hex(data));
+            const int kind = replyBody(data.data(), data.size(), body, &err);
+            if (kind < 0) return false;
+            if (kind == 0) continue;   // not an XTE reply (the tag's other notifications)
+            if (body == expected) return true;
+            snprintf(s, sizeof(s), "the tag answered %s (expected %s)", packets::hex(body).c_str(),
+                     packets::hex(expected).c_str());
+            err = s;
+            return false;
+        }
+        if (std::string(name) == "end"){
+            snprintf(s, sizeof(s), "the tag did not confirm the picture (no answer to the end command in %.1f s); some "
+                     "blocks may have been lost: try again", o_.replyTimeoutMs / 1000.0);
+        } else {
+            snprintf(s, sizeof(s), "the tag did not answer the %s command in %.1f s: check that it is near and that no "
+                     "other program is connected to it", name, o_.replyTimeoutMs / 1000.0);
+        }
+        err = s;
+        return false;
+    }
+
+    Transport&           t_;
+    const UploadOptions& o_;
+    const ProgressFn&    progress_;
+    const LogFn&         log_;
+    int                  chunk_ = 0;
+};
+
+}  // namespace
+
+eptag::UploadResult upload(Transport& transport, const std::vector<uint8_t>& object, const UploadOptions& options,
+                           const ProgressFn& progress, const LogFn& log){
+    return XteUploader(transport, options, progress, log).run(object);
+}
+
+}  // namespace xte
+
+UploadResult uploadFor(Protocol protocol, Transport& transport, const std::vector<uint8_t>& payload,
+                       const UploadOptions& pickSmart, const xte::UploadOptions& poshiji, const ProgressFn& progress,
+                       const LogFn& log){
+    if (protocol == Protocol::Xte) return xte::upload(transport, payload, poshiji, progress, log);
+    return upload(transport, payload, pickSmart, progress, log);
+}
+
 }  // namespace eptag

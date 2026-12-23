@@ -68,4 +68,37 @@ bool isTagName(const std::string& name){
     return name.size() == 9 && startsWithNoCase(name, "PICKSMART");
 }
 
+bool parseXteAdvertisement(const uint8_t* d, size_t n, XteAdvertisement& out){
+    if (n < 8 || (d[0] != 0xFD && d[0] != 0xFE && d[0] != 0xFC && d[0] != 0x04)) return false;
+    char fw[24];
+    snprintf(fw, sizeof(fw), "%d.%d.%d", d[2] >> 4, d[2] & 0x0F, d[3]);
+    out.recordType = d[0];
+    out.hardwareRevision = d[1];
+    out.firmware = fw;
+    out.deviceNumber = d[4] << 8 | d[5];
+    out.batteryPercent = d[6] > 100 ? 100 : d[6];
+    out.chipType = d[7] >> 4;
+    out.txPower = d[7] & 0x0F;
+    return true;
+}
+
+bool xteAddressFromName(const std::string& name, uint64_t& out){
+    if (name.size() != 12 || !hexOnly(name)) return false;
+    const uint64_t reversed = static_cast<uint64_t>(strtoull(name.c_str(), nullptr, 16));
+    uint64_t a = 0;
+    for (int i = 0; i < 6; i++) a = a << 8 | ((reversed >> (8 * i)) & 0xFF);
+    out = a;
+    return true;
+}
+
+std::string xteNameFromAddress(uint64_t a){
+    std::string s;
+    char b[4];
+    for (int i = 0; i < 6; i++){
+        snprintf(b, sizeof(b), "%02X", static_cast<unsigned>((a >> (8 * i)) & 0xFF));
+        s += b;
+    }
+    return s;
+}
+
 }  // namespace eptag

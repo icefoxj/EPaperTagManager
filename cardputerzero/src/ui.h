@@ -28,6 +28,7 @@ constexpr Color fault  = rgb(230, 30, 30);      // faults
 constexpr Color paper  = rgb(244, 241, 232);    // #F4F1E8
 constexpr Color ink    = rgb(22, 24, 27);       // #16181B
 constexpr Color red    = rgb(200, 16, 46);      // #C8102E
+constexpr Color tagYellow = rgb(227, 181, 5);   // #E3B505: the tag's yellow, darker than the house yellow
 }  // namespace pal
 
 // The whole frame. blink: a 2 Hz phase for the caret, the selection and the cursor.

@@ -156,12 +156,19 @@ void mergeAdvertising(const uint8_t* ad, size_t n, FoundTag& t){
                     }
                 }
                 break;
-            case 0xFF:   // manufacturer data: company id, then the tag's 5 bytes
+            case 0xFF:   // manufacturer data: company id, then the tag's bytes
                 if (vn >= 2 && le16(v) == kManufacturerId){
                     Advertisement a;
                     if (parseAdvertisement(v + 2, vn - 2, a)){
                         t.advert = a;
                         t.hasAdvert = true;
+                    }
+                } else if (vn >= 2 && le16(v) == kXteManufacturerId){
+                    // A Poshiji tag alternates its record with "ff 01": the parser rejects that one
+                    XteAdvertisement x;
+                    if (parseXteAdvertisement(v + 2, vn - 2, x)){
+                        t.xte = x;
+                        t.hasXte = true;
                     }
                 }
                 break;
@@ -173,7 +180,7 @@ void mergeAdvertising(const uint8_t* ad, size_t n, FoundTag& t){
 }
 
 bool looksLikeTag(const FoundTag& t){
-    return isTagName(t.name) || t.hasAdvert || t.hasService;
+    return isTagName(t.name) || t.hasAdvert || t.hasService || t.hasXte;
 }
 
 }  // namespace mgmt

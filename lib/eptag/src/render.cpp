@@ -323,17 +323,27 @@ int fitSize(const std::string& text, const TextStyle& st, int boxW, int boxH){
 
 // ---------------------------------------------------------------- canvas
 
-Canvas::Canvas(int width, int height, Ink background, bool red): b_(width, height, background), red_(red) {
-    if (!red_ && background == Ink::Red) b_.fill(Ink::Black);
+namespace {
+Paint paintOf(Ink ink){
+    return ink == Ink::White ? Paint::White : ink == Ink::Red ? Paint::Red : ink == Ink::Yellow ? Paint::Yellow : Paint::Black;
 }
+}  // namespace
 
-Canvas::Canvas(const Profile& p, Ink background): Canvas(p.width, p.height, background, p.hasSecondColor()) {}
+Canvas::Canvas(int width, int height, Ink background, bool red, bool yellow)
+    : b_(width, height, fitInk(background, red, yellow)), red_(red), yellow_(yellow) {}
 
-void Canvas::clear(Ink ink){ b_.fill(!red_ && ink == Ink::Red ? Ink::Black : ink); }
+Canvas::Canvas(const Profile& p, Ink background): Canvas(p.width, p.height, background, p.hasRed(), p.hasYellow()) {}
+
+void Canvas::clear(Ink ink){ b_.fill(fitInk(ink, red_, yellow_)); }
+
+Ink Canvas::paintInk(Paint p) const {
+    const Ink ink = p == Paint::White ? Ink::White : p == Paint::Red ? Ink::Red : p == Paint::Yellow ? Ink::Yellow : Ink::Black;
+    return fitInk(ink, red_, yellow_);
+}
 
 void Canvas::set(int x, int y, Paint p){
     if (p == Paint::None || x < 0 || y < 0 || x >= b_.width() || y >= b_.height()) return;
-    b_.set(x, y, p == Paint::White ? Ink::White : (p == Paint::Red && red_) ? Ink::Red : Ink::Black);
+    b_.set(x, y, paintInk(p));
 }
 
 void Canvas::pixel(int x, int y, Paint p){ set(x, y, p); }
@@ -501,7 +511,7 @@ void Canvas::text(double x, double baseline, const std::string& s, FontFace face
         penX += f->advanceWidth(g) * k;
     }
     // All the line's contours together, so overlapping glyphs stay filled
-    fillPolygons(b_, polys, color == Paint::White ? Ink::White : (color == Paint::Red && red_) ? Ink::Red : Ink::Black);
+    fillPolygons(b_, polys, paintInk(color));
 }
 
 int Canvas::textBox(int x, int y, int w, int h, const std::string& s, const TextStyle& st){
@@ -558,6 +568,7 @@ void Canvas::image(int x, int y, int w, int h, const RgbaImage& img, const Image
     // Steps 5-6
     QuantizeOptions q;
     q.red = st.red && red_;
+    q.yellow = st.yellow && yellow_;
     q.dither = st.dither;
     q.threshold = st.threshold;
     q.invert = st.invert;
@@ -570,8 +581,7 @@ void Canvas::image(int x, int y, int w, int h, const RgbaImage& img, const Image
         for (int i = 0; i < dw; i++){
             const int pxl = ox + i;
             if (pxl < x || pxl >= x + w) continue;
-            const Ink ink = out.get(i, j);
-            set(pxl, py, ink == Ink::White ? Paint::White : ink == Ink::Red ? Paint::Red : Paint::Black);
+            set(pxl, py, paintOf(out.get(i, j)));
         }
     }
 }
@@ -581,7 +591,7 @@ void Canvas::blit(int x, int y, const Bitmap& b, int transparentInk){
         for (int i = 0; i < b.width(); i++){
             const Ink ink = b.get(i, j);
             if (static_cast<int>(ink) == transparentInk) continue;
-            set(x + i, y + j, ink == Ink::White ? Paint::White : ink == Ink::Red ? Paint::Red : Paint::Black);
+            set(x + i, y + j, paintOf(ink));
         }
     }
 }
@@ -622,6 +632,7 @@ void Canvas::draw(const Element& e, const Design& d, const Values& values, const
             st.dither = e.dither;
             st.threshold = e.threshold;
             st.red = e.red;
+            st.yellow = e.yellow;
             st.invert = e.invert;
             st.brightness = e.brightness;
             st.contrast = e.contrast;
@@ -632,7 +643,7 @@ void Canvas::draw(const Element& e, const Design& d, const Values& values, const
             for (int j = 0; j < e.h; j++){
                 for (int i = 0; i < e.w; i++){
                     const int v = bitmapPixel(e, i, j);
-                    if (v) set(e.x + i, e.y + j, v == 1 ? Paint::White : v == 2 ? Paint::Black : Paint::Red);
+                    if (v) set(e.x + i, e.y + j, v == 1 ? Paint::White : v == 2 ? Paint::Black : v == 4 ? Paint::Yellow : Paint::Red);
                 }
             }
             break;
@@ -648,19 +659,27 @@ void Canvas::draw(const Element& e, const Design& d, const Values& values, const
 // ---------------------------------------------------------------- designs
 
 namespace {
-Ink inkOf(Paint p){ return p == Paint::Black ? Ink::Black : p == Paint::Red ? Ink::Red : Ink::White; }
+Ink inkOf(Paint p){
+    return p == Paint::Black ? Ink::Black : p == Paint::Red ? Ink::Red : p == Paint::Yellow ? Ink::Yellow : Ink::White;
+}
 }  // namespace
 
+RenderOptions renderOptionsFor(const Profile& p){
+    RenderOptions o;
+    o.red = p.hasRed();
+    o.yellow = p.hasYellow();
+    return o;
+}
+
 Bitmap render(const Design& d, const Values& values, const RenderOptions& options){
-    Canvas c(d.width, d.height, inkOf(d.background), options.red);
+    Canvas c(d.width, d.height, inkOf(d.background), options.red, options.yellow);
     for (const Element& e : d.elements) c.draw(e, d, values, options.decode);
     return c.bitmap();
 }
 
 Bitmap renderForProfile(const Design& d, const Profile& p, const Values& values, const ImageDecoder& decode){
     const int V = p.visibleHeight > 0 ? p.visibleHeight : p.height;
-    RenderOptions o;
-    o.red = p.hasSecondColor();
+    RenderOptions o = renderOptionsFor(p);
     o.decode = decode;
     // A design of the full drawing (the test pattern) is drawn as it is
     if (d.width == p.width && d.height == p.height) return render(d, values, o);

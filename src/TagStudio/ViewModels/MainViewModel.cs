@@ -204,11 +204,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanvasCaption));
     }
 
-    /// <summary>Draws the design as the selected tag shows it (red as black on a tag without red).</summary>
+    /// <summary>Draws the design as the selected tag shows it (a colour the tag lacks as its other colour, or black).</summary>
     public void Render()
     {
-        var options = new RenderOptions { Red = HasRed, Decoder = _decoder, Warn = w => AddLog("warn", w) };
-        var canvas = new Canvas(_design.Width, _design.Height, _design.Background.ToInk() ?? Ink.White, HasRed);
+        var options = new RenderOptions { Red = HasRed, Yellow = HasYellow, Decoder = _decoder, Warn = w => AddLog("warn", w) };
+        var canvas = new Canvas(_design.Width, _design.Height, _design.Background.ToInk() ?? Ink.White, HasRed, HasYellow);
         foreach (var e in _design.Elements)
         {
             if (!_hidden.Contains(e))

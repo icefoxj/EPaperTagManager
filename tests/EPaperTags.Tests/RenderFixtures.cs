@@ -8,38 +8,49 @@ namespace EPaperTags.Tests;
 
 /// <summary>
 /// The render fixtures of testdata/render/: designs and the images the C# renderer draws from them (PPM, pure white,
-/// black and red). The C++ library's tests draw the same designs and must get the same pixels (docs/design.md §6).
+/// black, red and yellow). The C++ library's tests draw the same designs and must get the same pixels (docs/design.md §6).
 /// Run with <c>EPTAG_WRITE_FIXTURES=&lt;repo&gt;/testdata/render</c> to write them again after a deliberate change.
 /// </summary>
 public class RenderFixtures
 {
     private static string RenderFolder => Path.Combine(GoldenFiles.Folder, "render");
 
-    /// <summary>The fixture designs, by file name (without extension), and the values each is drawn with.</summary>
-    public static IEnumerable<(string Name, Design Design, Dictionary<string, string>? Values, bool Red)> All()
+    /// <summary>
+    /// The fixture designs, by file name (without extension), the values each is drawn with and the colours of the
+    /// tag it is drawn for (red, yellow).
+    /// </summary>
+    public static IEnumerable<(string Name, Design Design, Dictionary<string, string>? Values, bool Red, bool Yellow)> All()
     {
-        yield return ("shapes", Shapes(), null, true);
-        yield return ("shapes-bw", Shapes(), null, false);
-        yield return ("text-sans", TextSans(), null, true);
-        yield return ("text-tech", TextTech(), null, true);
-        yield return ("text-mech", TextMech(), null, true);
-        yield return ("text-layout", TextLayout(), null, true);
-        yield return ("bars", Bars(), new() { ["a"] = "47", ["b"] = " 12,5 ", ["show"] = "yes", ["hide"] = "Off" }, true);
-        yield return ("image", Images(), null, true);
-        yield return ("image-bw", Images(), null, false);
-        yield return ("bitmap", Bitmaps(), null, true);
+        yield return ("shapes", Shapes(), null, true, true);
+        yield return ("shapes-bw", Shapes(), null, false, false);
+        yield return ("text-sans", TextSans(), null, true, true);
+        yield return ("text-tech", TextTech(), null, true, true);
+        yield return ("text-mech", TextMech(), null, true, true);
+        yield return ("text-layout", TextLayout(), null, true, true);
+        yield return ("bars", Bars(), new() { ["a"] = "47", ["b"] = " 12,5 ", ["show"] = "yes", ["hide"] = "Off" }, true, true);
+        yield return ("image", Images(), null, true, true);
+        yield return ("image-bw", Images(), null, false, false);
+        yield return ("bitmap", Bitmaps(), null, true, true);
         foreach (string t in Templates.Names)
         {
-            yield return ($"template-{t}", Templates.Load(t), null, true);
-            yield return ($"template-{t}-250x122", Templates.Load(t).ScaleTo(250, 122), null, true);
+            yield return ($"template-{t}", Templates.Load(t), null, true, true);
+            yield return ($"template-{t}-250x122", Templates.Load(t).ScaleTo(250, 122), null, true, true);
         }
 
         var tagA = ProfileCatalog.ForType(0x0033).Profile;
         var tagB = ProfileCatalog.ForType(0x410B).Profile;
-        yield return ("testpattern-0033", QuickDesigns.TestPattern(tagA), null, true);
-        yield return ("testpattern-410B", QuickDesigns.TestPattern(tagB), null, true);
-        yield return ("textcard-0033", QuickDesigns.Text("HELLO|!SALE 50%|ET-01", tagA), null, true);
-        yield return ("textcard-410B", QuickDesigns.Text("Gicisky tag B", tagB), null, true);
+        var psj213 = XteCatalog.ByName("PSJ-213")!.Profile;
+        yield return ("testpattern-0033", QuickDesigns.TestPattern(tagA), null, true, true);
+        yield return ("testpattern-410B", QuickDesigns.TestPattern(tagB), null, true, true);
+        yield return ("testpattern-psj213", QuickDesigns.TestPattern(psj213), null, true, true);
+        yield return ("textcard-0033", QuickDesigns.Text("HELLO|!SALE 50%|ET-01", tagA), null, true, true);
+        yield return ("textcard-410B", QuickDesigns.Text("Gicisky tag B", tagB), null, true, true);
+
+        // The four inks, and the same design on tags with fewer colours (docs/design.md §6.1).
+        yield return ("colors", Colors(), null, true, true);
+        yield return ("colors-bwr", Colors(), null, true, false);
+        yield return ("colors-bwy", Colors(), null, false, true);
+        yield return ("colors-bw", Colors(), null, false, false);
     }
 
     private static Design Shapes()
@@ -230,6 +241,66 @@ public class RenderFixtures
         return d;
     }
 
+    /// <summary>
+    /// A 64 × 48 picture with yellows: patches of pure yellow, gold, pale yellow (white), khaki (yellow), orange (red),
+    /// red, olive (grey) and a light yellow (yellow) over the top half; a grey ramp with a yellow stripe below.
+    /// </summary>
+    public static byte[] TestPictureBwry()
+    {
+        Rgb[] patches =
+        [
+            new(255, 255, 0), new(255, 215, 0), new(255, 255, 150), new(200, 190, 90),
+            new(255, 150, 0), new(230, 30, 30), new(150, 150, 0), new(255, 255, 120),
+        ];
+        var img = new RgbaImage(64, 48);
+        for (int y = 0; y < 48; y++)
+        {
+            for (int x = 0; x < 64; x++)
+            {
+                byte g = (byte)(x * 4);
+                var c = y < 24 ? patches[x / 8] : Math.Abs(x - (y - 24) * 2) < 4 ? new Rgb(250, 230, 20) : new Rgb(g, g, g);
+                int o = (y * 64 + x) * 4;
+                img.Pixels[o] = c.R;
+                img.Pixels[o + 1] = c.G;
+                img.Pixels[o + 2] = c.B;
+                img.Pixels[o + 3] = 255;
+            }
+        }
+
+        return PngCodec.Encode(img);
+    }
+
+    /// <summary>Every element in yellow beside the other inks, on a yellow background with a white panel.</summary>
+    private static Design Colors()
+    {
+        var pic = TestPictureBwry();
+        var d = new Design(296, 128, Paint.Yellow) { Name = "Colours" };
+        var e = d.Elements;
+        e.Add(new RectElement { X = 4, Y = 4, W = 288, H = 120, Fill = Paint.White, Stroke = Paint.None });
+        e.Add(new RectElement { X = 8, Y = 8, W = 50, H = 30, Fill = Paint.Yellow, Stroke = Paint.Black, StrokeWidth = 2, Cut = 6 });
+        e.Add(new RectElement { X = 62, Y = 8, W = 50, H = 30, Fill = Paint.Red, Stroke = Paint.Yellow, StrokeWidth = 4 });
+        e.Add(new EllipseElement { X = 116, Y = 8, W = 40, H = 30, Fill = Paint.Yellow, Stroke = Paint.Red, StrokeWidth = 3 });
+        e.Add(new LineElement { X1 = 8, Y1 = 44, X2 = 150, Y2 = 52, Stroke = Paint.Yellow, StrokeWidth = 3 });
+        e.Add(Txt(8, 54, 150, 26, "YELLOW 47%", FontFace.Tech, true, 22, Paint.Yellow));
+        e.Add(new BarElement { X = 8, Y = 82, W = 150, H = 12, Value = "60", Fill = Paint.Yellow, Stroke = Paint.Red, StrokeWidth = 2 });
+        var b = new BitmapElement { Id = "paint", X = 8, Y = 98, W = 150, H = 22 };
+        b.Reset();
+        for (int y = 0; y < b.H; y++)
+        {
+            for (int x = 0; x < b.W; x++)
+            {
+                b[x, y] = (byte)((x / 3 + y / 3) % 5);
+            }
+        }
+
+        e.Add(b);
+        e.Add(new ImageElement { X = 162, Y = 8, W = 64, H = 48, Source = pic, Dither = false });
+        e.Add(new ImageElement { X = 228, Y = 8, W = 64, H = 48, Source = pic, Yellow = false, Dither = false });
+        e.Add(new ImageElement { X = 162, Y = 60, W = 64, H = 60, Source = pic, Fit = ImageFit.Stretch });
+        e.Add(new ImageElement { X = 228, Y = 60, W = 64, H = 60, Source = pic, Invert = true, Fit = ImageFit.Cover });
+        return d;
+    }
+
     private static TextElement Txt(int x, int y, int w, int h, string text, FontFace f, bool bold, int size, Paint c = Paint.Black) =>
         new() { X = x, Y = y, W = w, H = h, Text = text, Font = f, Bold = bold, Size = size, Color = c };
 
@@ -246,6 +317,7 @@ public class RenderFixtures
             {
                 Ink.Black => ((byte)0, (byte)0, (byte)0),
                 Ink.Red => ((byte)255, (byte)0, (byte)0),
+                Ink.Yellow => ((byte)255, (byte)255, (byte)0),
                 _ => ((byte)255, (byte)255, (byte)255),
             };
             data[header.Length + i * 3] = r;
@@ -283,8 +355,8 @@ public class RenderFixtures
         var b = new TagBitmap(w, h);
         for (int i = 0; i < w * h; i++)
         {
-            byte r = data[p + i * 3], g = data[p + i * 3 + 1];
-            b.Pixels[i] = r == 255 && g == 255 ? Ink.White : r == 255 ? Ink.Red : Ink.Black;
+            byte r = data[p + i * 3], g = data[p + i * 3 + 1], bl = data[p + i * 3 + 2];
+            b.Pixels[i] = r == 255 && g == 255 ? (bl == 255 ? Ink.White : Ink.Yellow) : r == 255 ? Ink.Red : Ink.Black;
         }
 
         return b;
@@ -317,7 +389,7 @@ public class RenderFixtures
         Assert.Equal(DesignJson.Write(fixture.Design), DesignJson.Write(design));
 
         // ...and draws its image.
-        var drawn = DesignRenderer.Render(design, fixture.Values, new RenderOptions { Red = fixture.Red });
+        var drawn = DesignRenderer.Render(design, fixture.Values, new RenderOptions { Red = fixture.Red, Yellow = fixture.Yellow });
         var expected = DecodePpm(File.ReadAllBytes(imagePath));
         Assert.Equal(expected.Width, drawn.Width);
         Assert.Equal(expected.Height, drawn.Height);
@@ -347,14 +419,14 @@ public class RenderFixtures
         Directory.CreateDirectory(folder);
         string preview = Path.Combine(folder, "..", "..", "artifacts", "render-preview");
         Directory.CreateDirectory(preview);
-        var values = new StringBuilder("# Values each fixture is drawn with (key=value per line), and the red flag\n");
-        foreach (var (name, design, vals, red) in All())
+        var values = new StringBuilder("# The tag's colours (red, yellow) and the values each fixture is drawn with (key=value)\n");
+        foreach (var (name, design, vals, red, yellow) in All())
         {
             DesignJson.Save(design, Path.Combine(folder, name + ".eptag"));
-            var bmp = DesignRenderer.Render(design, vals, new RenderOptions { Red = red });
+            var bmp = DesignRenderer.Render(design, vals, new RenderOptions { Red = red, Yellow = yellow });
             File.WriteAllBytes(Path.Combine(folder, name + ".ppm"), EncodePpm(bmp));
             PngCodec.Save(Scale(bmp.ToRgba(), 3), Path.Combine(preview, name + ".png"));
-            values.Append(name).Append(": red=").Append(red ? "1" : "0");
+            values.Append(name).Append(": red=").Append(red ? "1" : "0").Append(" yellow=").Append(yellow ? "1" : "0");
             if (vals is not null)
             {
                 foreach (var (k, v) in vals)

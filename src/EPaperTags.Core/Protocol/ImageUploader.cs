@@ -38,6 +38,7 @@ public sealed record UploadResult(int PartCount, int PartSize, int Sends, int Re
 
 /// <summary>The whole sequence: 01 → 02 → 03 → the parts the tag asks for → 05 08 (docs/design.md §3).</summary>
 public sealed class ImageUploader(ITagTransport transport, UploadOptions? options = null, Action<string>? log = null)
+    : ITagUploader
 {
     private readonly UploadOptions _options = options ?? new UploadOptions();
 

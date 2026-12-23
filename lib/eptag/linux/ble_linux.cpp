@@ -249,7 +249,7 @@ private:
 // The connected tag: the socket, the GATT client on it
 class LinuxTransport : public Transport {
 public:
-    LinuxTransport(int fd, const LogFn& log): link_(fd), client_(link_, log) {}
+    LinuxTransport(int fd, Protocol protocol, const LogFn& log): link_(fd), client_(link_, log, protocol) {}
     bool open(std::string* err){ return client_.open(err); }
 
     int  maxWriteSize() const override { return client_.maxWriteSize(); }
@@ -459,7 +459,8 @@ bool LinuxBle::scan(int seconds, const std::function<bool(const FoundTag&)>& onT
     return true;
 }
 
-std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, const LogFn& log, std::string* err){
+std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, Protocol protocol, const LogFn& log,
+                                             std::string* err){
     const uint8_t first = random ? kLeRandom : kLePublic;
     const uint8_t types[2] = {first, first == kLeRandom ? kLePublic : kLeRandom};
     const int timeouts[2] = {connectTimeoutMs, fallbackTimeoutMs};
@@ -493,7 +494,7 @@ std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, cons
         }
         return nullptr;
     }
-    std::unique_ptr<LinuxTransport> t(new LinuxTransport(fd, log));
+    std::unique_ptr<LinuxTransport> t(new LinuxTransport(fd, protocol, log));
     if (!t->open(err)) return nullptr;
     return std::unique_ptr<Transport>(t.release());
 }

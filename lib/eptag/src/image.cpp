@@ -13,8 +13,22 @@ Rgb rgbOf(Ink ink){
     switch (ink){
         case Ink::Black: return kBlackRgb;
         case Ink::Red: return kRedRgb;
+        case Ink::Yellow: return kYellowRgb;
         default: return kWhiteRgb;
     }
+}
+
+Ink fitInk(Ink ink, bool red, bool yellow){
+    if (ink == Ink::Red && !red) return yellow ? Ink::Yellow : Ink::Black;
+    if (ink == Ink::Yellow && !yellow) return red ? Ink::Red : Ink::Black;
+    return ink;
+}
+
+Bitmap forColors(const Bitmap& b, bool red, bool yellow){
+    Bitmap out = b;
+    if (red && yellow) return out;
+    for (uint8_t& v : out.data()) v = static_cast<uint8_t>(fitInk(static_cast<Ink>(v), red, yellow));
+    return out;
 }
 
 // ---------------------------------------------------------------- Bitmap
@@ -92,41 +106,53 @@ bool isRed(Rgb c){
     return c.r > 170 && c.g < 170;
 }
 
+bool isYellow(Rgb c){
+    return c.r > 170 && c.g > 170 && c.b < 128;
+}
+
+Ink inkOfRgb(Rgb c){
+    return isRed(c) ? Ink::Red : isYellow(c) ? Ink::Yellow : luminance(c) > 128 ? Ink::White : Ink::Black;
+}
+
 namespace {
-void spread(std::vector<double>& gray, const std::vector<uint8_t>& red, int w, int h, int x, int y, double amount){
+// accent: 0 for a pixel decided by its luminance, else the ink it takes
+void spread(std::vector<double>& gray, const std::vector<uint8_t>& accent, int w, int h, int x, int y, double amount){
     if (x < 0 || x >= w || y >= h) return;
     const size_t i = static_cast<size_t>(y) * w + x;
-    if (!red[i]) gray[i] += amount;
+    if (!accent[i]) gray[i] += amount;
 }
 }  // namespace
 
-// The red decision is a threshold with no error diffusion, so grey areas do
-// not fill with red dots (gicisky-tag's "combined" mode has the same idea)
+// The red and yellow decisions are thresholds with no error diffusion, so grey
+// areas do not fill with coloured dots (gicisky-tag's "combined" mode has the
+// same idea)
 Bitmap quantizeChannels(int w, int h, const std::vector<double>& rgb, const QuantizeOptions& o){
     Bitmap out(w, h);
     if (w <= 0 || h <= 0 || rgb.size() < static_cast<size_t>(w) * h * 3) return out;
     std::vector<double> gray(static_cast<size_t>(w) * h);
-    std::vector<uint8_t> red(static_cast<size_t>(w) * h);
+    std::vector<uint8_t> accent(static_cast<size_t>(w) * h);
     for (size_t i = 0; i < gray.size(); i++){
         const double r = rgb[3 * i], g = rgb[3 * i + 1], b = rgb[3 * i + 2];
         gray[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        red[i] = o.red && r > 170 && g < 170;
+        accent[i] = static_cast<uint8_t>(o.red && r > 170 && g < 170 ? Ink::Red
+                                         : o.yellow && r > 170 && g > 170 && b < 128 ? Ink::Yellow
+                                         : Ink::White);
     }
     for (int y = 0; y < h; y++){
         for (int x = 0; x < w; x++){
             const size_t i = static_cast<size_t>(y) * w + x;
-            if (red[i]){
-                out.set(x, y, Ink::Red);
+            if (accent[i]){
+                out.set(x, y, static_cast<Ink>(accent[i]));
                 continue;
             }
             const bool white = gray[i] > o.threshold;
             out.set(x, y, (white != o.invert) ? Ink::White : Ink::Black);
             if (!o.dither) continue;
             const double error = gray[i] - (white ? 255.0 : 0.0);
-            spread(gray, red, w, h, x + 1, y, error * 7 / 16);
-            spread(gray, red, w, h, x - 1, y + 1, error * 3 / 16);
-            spread(gray, red, w, h, x, y + 1, error * 5 / 16);
-            spread(gray, red, w, h, x + 1, y + 1, error * 1 / 16);
+            spread(gray, accent, w, h, x + 1, y, error * 7 / 16);
+            spread(gray, accent, w, h, x - 1, y + 1, error * 3 / 16);
+            spread(gray, accent, w, h, x, y + 1, error * 5 / 16);
+            spread(gray, accent, w, h, x + 1, y + 1, error * 1 / 16);
         }
     }
     return out;

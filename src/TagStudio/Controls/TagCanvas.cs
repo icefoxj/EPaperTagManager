@@ -27,10 +27,11 @@ public sealed class TagCanvas : FrameworkElement
     /// <summary>The small label on the tag body (size, zoom).</summary>
     public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }
 
-    // paper colours of a BWR screen
+    // paper colours of an e-paper screen (the yellow is the tag's, darker than the house yellow)
     private static readonly Color Paper = Color.FromRgb(0xF4, 0xF1, 0xE8);
     private static readonly Color InkBlack = Color.FromRgb(0x16, 0x18, 0x1B);
     private static readonly Color InkRed = Color.FromRgb(0xC8, 0x10, 0x2E);
+    private static readonly Color InkYellow = Color.FromRgb(0xE3, 0xB5, 0x05);
 
     // the tag body: light grey (house rule: grey, never white), graphite inner bevel
     private static readonly Brush Body = Freeze(new SolidColorBrush(Color.FromRgb(0xA7, 0xAB, 0xB1)));
@@ -95,7 +96,7 @@ public sealed class TagCanvas : FrameworkElement
             var px = new byte[bmp.Width * bmp.Height * 4];
             for (int i = 0; i < bmp.Pixels.Length; i++)
             {
-                var c = bmp.Pixels[i] switch { Ink.Black => InkBlack, Ink.Red => InkRed, _ => Paper };
+                var c = bmp.Pixels[i] switch { Ink.Black => InkBlack, Ink.Red => InkRed, Ink.Yellow => InkYellow, _ => Paper };
                 px[i * 4] = c.B;
                 px[i * 4 + 1] = c.G;
                 px[i * 4 + 2] = c.R;

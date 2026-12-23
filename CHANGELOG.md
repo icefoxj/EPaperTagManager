@@ -5,10 +5,53 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Confirmed on the tags (2026-12-02)
+## [0.2.0] - 2026-12-23
 
-- Tag Studio 0.1.0 sends to tag A (2.9") and tag B (2.1"), and both refresh when it closes the link. The user
-  reported "Tudo funcionando" ("everything works").
+The Poshiji PSJ-213 tags and yellow as a fourth ink.
+
+### Confirmed on the tags
+
+- 2026-12-02: Tag Studio 0.1.0 sends to tag A (2.9") and tag B (2.1"), and both refresh when it closes the link. The
+  user reported "Tudo funcionando" ("everything works").
+- 2026-12-23: `eptag.exe list` finds the user's two Poshiji PSJ-213 (device 140, firmware 4.0.2, battery 100 %).
+  `eptag.exe test --tag 37391910AD37` sent the test pattern: MTU 517, 3164 bytes in 3 blocks, and the tag answered
+  the start and the end as expected, in 1.1 s.
+- 2026-12-23: **Tag Studio sends to a PSJ-213 in four colours.** The tag was not in the tag list, so its type came
+  from its advertisement. The user reported "A tag funcionou corretamente" ("the tag worked correctly").
+- **Not confirmed yet:** a send from the CardputerZero (`docs/design.md` §12).
+
+### Added
+
+- **Poshiji PSJ-213 tags** (2.13", 250 × 122, black, white, red and yellow), in Tag Studio, `eptag.exe`, the C++
+  library, `eptag` and the CardputerZero app. They speak the XTE protocol of hass-ble-esl (`docs/design.md` §3.2):
+  2 bits a pixel, run-length coded, sent in blocks of up to 1211 bytes over the service `00002760-…`. The other
+  Poshiji models in hass-ble-esl's catalogue (PSJ-266, PSJ-290, PSJ-420, PSJ-750) have profiles too.
+  - A Poshiji tag advertises its model and battery, so it can be sent to before it is in the tag list. A type is
+    now a PickSmart code (`0033`) or a Poshiji model (`PSJ-213`) everywhere: the tag lists, `--type`, TAG SETUP.
+  - After a failed upload to a Poshiji tag, the next one to it writes smaller pieces, more slowly.
+  - Simulated Poshiji tags in both languages, and reference vectors made with hass-ble-esl's own code
+    (`testdata/vectors/hass-xte-*`), including a four-colour one.
+- **Yellow, a fourth ink.** Designs can use yellow everywhere black, white and red go: fills, strokes, text,
+  backgrounds, bars and the paint layer (`"yellow"` in the format, which stays at version 1).
+  - A colour the tag lacks becomes its other colour, else black: on tag A and tag B yellow is drawn red; on a
+    black-white-yellow tag red is drawn yellow; on a black-and-white tag both are black (`docs/design.md` §6.1).
+  - Pictures: a new YELLOW option keeps strong yellows (R and G above 170, B below 128) yellow on a tag with yellow.
+  - The paint layer stores yellow as a mask beside its pixels, so files written before still read the same.
+  - Tag Studio: a yellow swatch and key **4**; the inks are a 2 × 2 grid. CardputerZero: key **4** in PAINT, yellow in
+    every colour field, the picture's YELLOW field.
+  - The test pattern has a yellow block on a tag with yellow.
+  - On screen, e-paper yellow is `#E3B505`.
+- **CardputerZero:** the battery column shows a Poshiji tag's percentage. TAG SETUP for a tag only the scan heard
+  starts with the type it advertises, and ESC adds the tag to `tags.conf`.
+
+### Changed
+
+- C++ library: `Ble::connect` takes the protocol (`profile.protocol()`); a program with its own `Ble` must pass it on.
+- Both libraries: a canvas and the render options have a yellow flag beside the red one, on by default
+  (`Canvas(w, h, background, red, yellow)`, `RenderOptions.For(profile)` / `renderOptionsFor(profile)`). A
+  black-and-white canvas now needs both flags off.
+- Tests: .NET 221 core tests and 28 Tag Studio tests; C++ 75 tests and 1157 checks, with 29 render fixtures pixel for
+  pixel against C# on WSL g++, aarch64 under qemu and MinGW 6.3; the CardputerZero self-test has 200 checks.
 
 ## [0.1.0] - 2026-12-02
 
@@ -68,5 +111,6 @@ The first release: Tag Studio for Windows, the CardputerZero app, and the librar
 - The orientation of both tags.
 - The refresh when the Bluetooth link closes.
 
-[Unreleased]: https://github.com/icefoxj/EPaperTagManager/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/icefoxj/EPaperTagManager/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/icefoxj/EPaperTagManager/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icefoxj/EPaperTagManager/releases/tag/v0.1.0

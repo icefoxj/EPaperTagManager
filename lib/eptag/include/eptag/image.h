@@ -1,6 +1,6 @@
 #pragma once
 
-// Images: the tag's three inks (Bitmap) and plain RGBA pictures (RgbaImage),
+// Images: the tag's inks (Bitmap) and plain RGBA pictures (RgbaImage),
 // the reduction of a picture to the inks (the 2026-12-02 rules, from
 // atc1441's getPixelData), and the quarter turns, mirrors and shifts that
 // map a drawing to the panel's scan order.
@@ -12,8 +12,9 @@
 
 namespace eptag {
 
-// The three colours of a BWR tag. The values are what Bitmap stores.
-enum class Ink : uint8_t { White = 0, Black = 1, Red = 2 };
+// The colours of a tag: black and white, and red, yellow or both. The values
+// are what Bitmap stores (the C# Ink's too).
+enum class Ink : uint8_t { White = 0, Black = 1, Red = 2, Yellow = 3 };
 
 struct Rgb {
     uint8_t r = 0;
@@ -24,8 +25,14 @@ struct Rgb {
 constexpr Rgb kWhiteRgb = {255, 255, 255};
 constexpr Rgb kBlackRgb = {0, 0, 0};
 constexpr Rgb kRedRgb = {255, 0, 0};
+constexpr Rgb kYellowRgb = {255, 255, 0};
 
 Rgb rgbOf(Ink ink);
+
+// The ink a tag with these colours shows for `ink` (docs/design.md §6.1): a
+// colour the tag lacks becomes its other colour (yellow -> red, red ->
+// yellow), else black. C# TagBitmap.Fit.
+Ink fitInk(Ink ink, bool red, bool yellow);
 
 // An image as the tag shows it: one ink per pixel, row by row.
 class Bitmap {
@@ -79,16 +86,25 @@ private:
     std::vector<uint8_t> px_;
 };
 
+// What a tag with these colours can show: fitInk() on every pixel (C#
+// TagBitmap.ForColors)
+Bitmap forColors(const Bitmap& b, bool red, bool yellow);
+
 // atc1441's rules: white when the luminance passes 128 (or the threshold),
-// red when R > 170 and G < 170.
+// red when R > 170 and G < 170; and yellow, on a tag that has it, when
+// R > 170, G > 170 and B < 128 (docs/design.md §6.6).
 double luminance(Rgb c);
 bool   isRed(Rgb c);
+bool   isYellow(Rgb c);
+// The ink of a pixel already reduced to the four colours (C# TagBitmap.FromRgba)
+Ink    inkOfRgb(Rgb c);
 
 struct QuantizeOptions {
-    bool   red = true;          // false on black-and-white tags
-    bool   dither = false;      // Floyd-Steinberg on the luminance; red never takes error
+    bool   red = true;          // false on tags without red
+    bool   dither = false;      // Floyd-Steinberg on the luminance; red and yellow never take error
     double threshold = 128.0;
-    bool   invert = false;      // swap white and black after the reduction
+    bool   invert = false;      // swap white and black after the reduction (red and yellow stay)
+    bool   yellow = false;      // true on tags with yellow
 };
 
 // BwrQuantizer in the C# core

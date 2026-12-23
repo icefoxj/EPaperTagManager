@@ -1,5 +1,6 @@
 #include "cli.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +19,7 @@ namespace eptag {
 namespace {
 
 const char* const kUsage =
-    "eptag " EPTAG_VERSION ": e-paper tags (Gicisky / PICKSMART, BLE) from the command line\n"
+    "eptag " EPTAG_VERSION ": e-paper tags (Gicisky / PICKSMART and Poshiji PSJ, BLE) from the command line\n"
     "\n"
     "  eptag list [--seconds N]\n"
     "  eptag send --tag NAME (--design FILE [--set KEY=VALUE]... | --image FILE [--dither]\n"
@@ -26,8 +27,9 @@ const char* const kUsage =
     "  eptag render ...   as send, without sending (use --preview)\n"
     "  eptag tags         the known tags (tags.conf) and where the file is\n"
     "\n"
-    "  --tag NAME       the advertised name (NEMR...): its type comes from tags.conf\n"
-    "  --type CODE      the type code when the tag is not in tags.conf (0033, 410B, ...)\n"
+    "  --tag NAME       the advertised name (NEMR..., or 37391610591C on a Poshiji tag): its type comes\n"
+    "                   from tags.conf, else from its advertisement\n"
+    "  --type TYPE      the type when the tag is not in tags.conf (0033, 410B, PSJ-213, ...)\n"
     "  --design FILE    an .eptag design (Tag Studio); --set fills its {placeholders}\n"
     "  --image FILE     a PNG/JPEG/BMP/GIF picture, fitted; --dither for photos\n"
     "  --text \"A|!B\"    one centred line per |, ! = red\n"
@@ -46,6 +48,14 @@ struct Options {
     int         seconds = 8;
     Values      values;
 };
+
+bool sameNoCase(const std::string& a, const std::string& b){
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++){
+        if (toupper(static_cast<unsigned char>(a[i])) != toupper(static_cast<unsigned char>(b[i]))) return false;
+    }
+    return true;
+}
 
 int usageError(const std::string& m){
     fprintf(stderr, "eptag: %s\n(eptag --help for the options)\n", m.c_str());
@@ -209,7 +219,11 @@ int cmdList(const Options& o){
         const TagEntry* e = reg.find(f.name);
         if (!e) e = reg.findByAddress(f.address);
         char extra[96] = "";
-        if (f.hasAdvert){
+        TagType type;
+        if (f.hasXte && f.advertisedType(type)){
+            snprintf(extra, sizeof(extra), "  type %s  %d %%  fw %s", type.text().c_str(), f.xte.batteryPercent,
+                     f.xte.firmware.c_str());
+        } else if (f.hasAdvert){
             snprintf(extra, sizeof(extra), "  type %04X  %.1f V  fw %04X", f.advert.typeCode, f.advert.batteryVolts,
                      f.advert.firmware);
         }
@@ -241,9 +255,32 @@ int cmdSend(Options o){
     if (const TagEntry* e = reg.find(o.tag)) entry = *e;
     else entry.name = o.tag;
     if (!o.type.empty()) entry.type = o.type;
+    if (entry.type.empty() && !o.noSend && !o.simulate){
+        // Not in tags.conf: its advertisement may carry the type (Poshiji tags always do)
+        std::unique_ptr<Ble> probe = makeBle(o, nullptr, err);
+        if (probe){
+            printf("%s is not in %s: reading its type from its advertisement (%d s)...\n", o.tag.c_str(), path.c_str(),
+                   o.seconds);
+            fflush(stdout);
+            uint64_t want = 0;
+            bool random = false;
+            const bool known = entry.resolveAddress(want, random);
+            std::vector<FoundTag> found;
+            probe->scan(o.seconds,
+                        [&](const FoundTag& f){
+                            TagType t;
+                            if ((sameNoCase(f.name, entry.name) || (known && f.address == want)) && f.advertisedType(t)){
+                                entry.type = t.text();
+                                return false;
+                            }
+                            return true;
+                        },
+                        found, &err);
+        }
+    }
     if (entry.type.empty()){
-        fprintf(stderr, "eptag: %s is not in %s: give its type with --type (0033 for the 2.9\" tag, 410B for the "
-                        "2.1\")\n", o.tag.c_str(), path.c_str());
+        fprintf(stderr, "eptag: %s is not in %s and did not advertise its type: give it with --type (0033 for the "
+                        "2.9\" tag, 410B for the 2.1\", PSJ-213 for the Poshiji 2.13\")\n", o.tag.c_str(), path.c_str());
         return 1;
     }
     Profile profile;
@@ -299,11 +336,12 @@ int cmdSend(Options o){
     so.scanSeconds = o.seconds;
     if (o.verbose) so.log = [](const std::string& m){ printf("  %s\n", m.c_str()); };
     int lastTenth = -1;
+    const char* unit = profile.protocol() == Protocol::Xte ? "block" : "part";
     const SendResult r = send(*ble, entry, drawing, so, [&](const SendProgress& p){
         if (p.phase == SendPhase::Uploading && p.partCount > 0){
             const int tenth = (p.part + 1) * 10 / p.partCount;
             if (tenth != lastTenth){
-                printf("  part %d of %d%s\n", p.part + 1, p.partCount, p.resend ? " (resend)" : "");
+                printf("  %s %d of %d%s\n", unit, p.part + 1, p.partCount, p.resend ? " (resend)" : "");
                 lastTenth = tenth;
             }
         } else if (!o.verbose && !p.message.empty()){
@@ -313,9 +351,14 @@ int cmdSend(Options o){
     });
     if (o.simulate){
         const SimBle* sim = static_cast<const SimBle*>(ble.get());
-        printf("simulated tag: received %u bytes in %u parts; %s\n", static_cast<unsigned>(sim->lastReceived.size()),
-               static_cast<unsigned>(sim->lastPartLengths.size()),
-               sim->lastReceived == payload ? "identical to the payload" : "DIFFERENT from the payload");
+        if (sim->lastProtocol == Protocol::Xte){
+            printf("simulated tag: received an XTEK object of %u bytes; %s\n", static_cast<unsigned>(sim->lastReceived.size()),
+                   sim->lastReceived == payload ? "identical to the payload" : "DIFFERENT from the payload");
+        } else {
+            printf("simulated tag: received %u bytes in %u parts; %s\n", static_cast<unsigned>(sim->lastReceived.size()),
+                   static_cast<unsigned>(sim->lastPartLengths.size()),
+                   sim->lastReceived == payload ? "identical to the payload" : "DIFFERENT from the payload");
+        }
     }
     if (!r.ok){
         fprintf(stderr, "eptag: %s\n", r.error.c_str());

@@ -8,9 +8,11 @@ using EPaperTags.Core.Codec;
 namespace EPaperTags.Core.Registry;
 
 /// <summary>One known tag (docs/design.md §7).</summary>
-/// <param name="Name">The advertised name (NEMR92943940).</param>
+/// <param name="Name">The advertised name (NEMR92943940, or 37391610591C for a Poshiji tag).</param>
 /// <param name="Description">A note for people.</param>
-/// <param name="Type">The type code in hexadecimal (0033), or null to take it from the advertisement.</param>
+/// <param name="Type">
+/// The type: a PickSmart code in hexadecimal (0033) or a Poshiji model (PSJ-213); null to take it from the advertisement.
+/// </param>
 /// <param name="Mirror">Overrides the profile's mirror; null keeps it.</param>
 /// <param name="Resolution">Overrides the scan canvas ("128x296"); null keeps it.</param>
 /// <param name="Shift">Rows to move the image down (negative: up).</param>
@@ -26,10 +28,19 @@ public sealed record TagEntry(
     bool Invert = false,
     string? Address = null)
 {
-    /// <summary>The address: the one written, else the one in a NEMR name.</summary>
-    public ulong? BluetoothAddress => (Address is null ? null : TagAddress.Parse(Address)) ?? TagAddress.FromName(Name);
+    /// <summary>
+    /// The address: the one written, else the one in a NEMR name, else, unless the type is a PickSmart one, the one a
+    /// Poshiji name gives (its address bytes reversed).
+    /// </summary>
+    public ulong? BluetoothAddress => (Address is null ? null : TagAddress.Parse(Address))
+        ?? TagAddress.FromName(Name)
+        ?? (ParsedType is null or { Protocol: TagProtocol.Xte } ? XteAdvertisement.AddressFromName(Name) : null);
 
-    public ushort? TypeCode => ProfileCatalog.ParseType(Type);
+    /// <summary>The PickSmart type code; null when the type is not given or is a Poshiji model.</summary>
+    public ushort? TypeCode => ParsedType is { Protocol: TagProtocol.PickSmart } t ? (ushort)t.Code : null;
+
+    /// <summary>The type, either protocol; null when it is not given (or not readable).</summary>
+    public TagType? ParsedType => TagType.Parse(Type);
 }
 
 /// <summary>
@@ -241,43 +252,51 @@ public sealed class TagRegistry
 
     // ---------------------------------------------------------------- profiles
 
+    /// <summary>The type a scan saw: a PickSmart advertisement's code or a Poshiji advertisement's device number.</summary>
+    public static TagType? AdvertisedType(TagAdvertisement? advertisement, XteAdvertisement? xte) =>
+        xte is not null ? TagType.Xte(xte.DeviceNumber)
+        : advertisement is not null ? TagType.PickSmart(advertisement.TypeCode)
+        : null;
+
     /// <summary>
-    /// The profile for a tag: the type from <paramref name="typeOverride"/>, else the entry, else the advertisement;
-    /// then the resolution and mirror overrides (the options' first, then the entry's).
+    /// The profile for a tag: the type from <paramref name="typeOverride"/>, else the entry, else the advertisement
+    /// (<see cref="AdvertisedType"/>); then the resolution and mirror overrides (the options' first, then the entry's).
+    /// A Poshiji device number outside the catalogue throws <see cref="NotSupportedException"/>.
     /// </summary>
     public static (TagProfile Profile, string Origin) ResolveProfile(
         TagEntry? entry,
-        TagAdvertisement? advertisement,
+        TagType? advertised,
         string? typeOverride = null,
         bool? mirrorOverride = null,
         (int Width, int Height)? scanSizeOverride = null)
     {
-        ushort type;
+        TagType type;
         string source;
         if (typeOverride is not null)
         {
-            type = ProfileCatalog.ParseType(typeOverride)
-                   ?? throw new ArgumentException($"Not a type: \"{typeOverride}\". Write it in hexadecimal, for example 0033 or 410B.");
+            type = TagType.Parse(typeOverride)
+                   ?? throw new ArgumentException(
+                       $"Not a type: \"{typeOverride}\". Write a PickSmart code in hexadecimal (0033, 410B) or a Poshiji model (PSJ-213).");
             source = "the options";
         }
-        else if (entry?.TypeCode is ushort t)
+        else if (entry?.ParsedType is TagType t)
         {
             type = t;
             source = "the tag list";
         }
-        else if (advertisement is not null)
+        else if (advertised is TagType a)
         {
-            type = advertisement.TypeCode;
+            type = a;
             source = "the Bluetooth advertisement";
         }
         else
         {
             throw new InvalidOperationException(
                 "The tag's type is unknown: its advertisement does not carry it. Give the type (0033 for the 2.9\" tag, 410B " +
-                "for the 2.1\" one) or add the tag to the tag list.");
+                "for the 2.1\" one, PSJ-213 for the Poshiji 2.13\") or add the tag to the tag list.");
         }
 
-        var lookup = ProfileCatalog.ForType(type);
+        var lookup = type.Lookup();
         var profile = lookup.Profile;
         var size = scanSizeOverride ?? ProfileCatalog.ParseSize(entry?.Resolution);
         if (size is { } s)
@@ -291,6 +310,6 @@ public sealed class TagRegistry
             profile = profile with { MirrorX = mx, Name = $"{profile.Name}, mirror {(mx ? "on" : "off")}" };
         }
 
-        return (profile, string.Create(CultureInfo.InvariantCulture, $"type 0x{type:X4} from {source}, {lookup.Origin}"));
+        return (profile, string.Create(CultureInfo.InvariantCulture, $"{type.Describe()} from {source}, {lookup.Origin}"));
     }
 }

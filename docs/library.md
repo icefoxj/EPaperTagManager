@@ -1,9 +1,11 @@
 # ET-01 libraries: sending pictures to the e-paper tags from other programs
 
-Two libraries draw a picture for a Gicisky / PICKSMART e-paper tag and send it over Bluetooth LE: `EPaperTags.Core`
-+ `EPaperTags.Windows` (.NET, Windows) and `eptag` (C++14, Linux, in `lib/eptag`). Both read the same design files
-(`.eptag`, `docs/design.md` §5) and draw them to the same pixels (§6), so a card made in Tag Studio on Windows looks
-the same when a CardputerZero program fills it in and sends it.
+Two libraries draw a picture for an e-paper tag and send it over Bluetooth LE: `EPaperTags.Core` +
+`EPaperTags.Windows` (.NET, Windows) and `eptag` (C++14, Linux, in `lib/eptag`). Both speak to two families of tags:
+Gicisky / PICKSMART (black, white and red; `docs/design.md` §3.1) and Poshiji PSJ-213 (black, white, red and yellow;
+the XTE protocol, §3.2). The caller does not choose: the tag's type picks the protocol, the payload and the colours.
+Both read the same design files (`.eptag`, §5) and draw them to the same pixels (§6), so a card made in Tag Studio on
+Windows looks the same when a CardputerZero program fills it in and sends it.
 
 This page covers the C++ library, its `eptag` command line, the concept it was made for (HM-01, CrealityHiMonitor
 on the CardputerZero, putting the printer's status on a tag every 5 minutes) and, at the end, the .NET library.
@@ -88,8 +90,8 @@ tag->profile(profile, nullptr, &err);                // 296 x 128, rotation 90, 
 // 1. a drawing: from a design...
 eptag::Bitmap drawing = eptag::renderForProfile(card, profile, values);
 
-// ...or drawn in code (§6 rules; Paint::White / Black / Red / None)
-eptag::Canvas c(profile);                            // the drawing size, red only when the tag has red
+// ...or drawn in code (§6 rules; Paint::White / Black / Red / Yellow / None)
+eptag::Canvas c(profile);                            // the drawing size and the tag's colours
 c.rect(0, 0, 296, 24, eptag::Paint::Black);
 eptag::TextStyle st;
 st.face = eptag::FontFace::Mech; st.size = 18; st.color = eptag::Paint::White; st.valign = eptag::VAlign::Middle;
@@ -99,7 +101,7 @@ eptag::Bitmap drawn = c.bitmap();
 
 // ...or a picture file, a text card, the test pattern
 eptag::Design pic  = eptag::imageDesign(fileBytes, profile, /*dither*/ true);
-eptag::Design text = eptag::textDesign("HELLO|!SALE 50%", profile);   // one line per |, ! = red
+eptag::Design text = eptag::textDesign("HELLO|!SALE 50%", profile);   // one line per |, ! = red (yellow on BWY)
 eptag::Design test = eptag::testPattern(profile);
 
 // 2. a preview (optional)
@@ -117,14 +119,14 @@ eptag::SendResult r = eptag::send(ble, *tag, drawing, opt, [](const eptag::SendP
 | Header | What it gives |
 | --- | --- |
 | `eptag/design.h` | `Design`, `Element`, `Values` (a `std::map` of key → text); `parseDesign` / `writeDesign`, `loadDesignFile` / `saveDesignFile`; `scaleTo`; `substitute`, `isShown`, `placeholderKeys`; `testPattern`, `textDesign`, `imageDesign` |
-| `eptag/render.h` | `Canvas` (rect, ellipse, line, bar, text, textBox, image, blit, draw), `render(design, values, options)`, `renderForProfile(design, profile, values)` |
-| `eptag/image.h` | `Bitmap` (one ink per pixel: white, black, red), `RgbaImage`, `quantize`, rotations, mirrors, `padTo`, `toDesignPicture` (opaque over white, at most `kPictureMaxSide` = 1024 px a side, area average) |
+| `eptag/render.h` | `Canvas` (rect, ellipse, line, bar, text, textBox, image, blit, draw), `render(design, values, options)`, `renderForProfile(design, profile, values)`, `renderOptionsFor(profile)` |
+| `eptag/image.h` | `Bitmap` (one ink per pixel: white, black, red, yellow), `RgbaImage`, `quantize`, rotations, mirrors, `padTo`, `toDesignPicture` (opaque over white, at most `kPictureMaxSide` = 1024 px a side, area average), `fitInk` and `forColors` (the colours a tag can show) |
 | `eptag/imageio.h` | `decodeImage` (PNG, JPEG, BMP, GIF), `encodePng`, `writePng`, `writePpm`, `readFile`, `writeFile`; a picture for a design: `pictureForDesign` (the file as it is when `isDesignReadyPicture`, a PNG of at most 1024 px, else `toDesignPng`), `isPng` |
-| `eptag/profile.h` | `Profile` (drawing size, rotation, mirror, colours, payload format, visible rows), `profileForType`, `decodeType` |
+| `eptag/profile.h` | `Profile` (drawing size, rotation, mirror, colours, payload format, visible rows; `hasRed`, `hasYellow`, `protocol`), `profileForType`, `decodeType`; the Poshiji models: `xteCatalog`, `profileForXteDevice`; either kind: `TagType`, `parseTagType` ("0033" or "PSJ-213"), `profileForTagType` |
 | `eptag/registry.h` | `Registry` (`loadDefault`, `loadFile`, `find`, `upsert`, `saveFile`), `TagEntry` (`profile`, `resolveAddress`) |
 | `eptag/client.h` | `Ble` (the Bluetooth interface), `FoundTag`, `send`, `sendDesign`, `preparePayload`, `SendOptions`, `SendProgress`, `SendResult` |
 | `eptag/encode.h`, `protocol.h` | the scan canvas, the payload formats, the upload over a `Transport` (§3) |
-| `eptag/advert.h` | the manufacturer data (type, battery, firmware), `NEMR...` name → address |
+| `eptag/advert.h` | the manufacturer data (type, battery, firmware) of both kinds (`Advertisement`, `XteAdvertisement`), `NEMR...` name → address, a Poshiji name → address |
 | `ble_linux.h` | `LinuxBle` (scan, connect, closeLink), `permissionHint()` |
 | `att_sim.h` | `SimBle`: tags in memory that answer like the real ones, for tests and `--simulate` |
 | `cli.h` | `cliMain(argc, argv)`: the `eptag` command line |
@@ -134,12 +136,23 @@ Conventions: functions that can fail return `bool` and write a sentence for peop
 state that changes (the fonts are loaded once, safely from any thread), so two threads may draw at the same time;
 a `Ble` object belongs to one thread.
 
+Colours: `Ink` and `Paint` have white, black, red and yellow. A colour the tag lacks becomes its other colour, else
+black (§6.1): red is drawn yellow on a black-white-yellow tag, yellow is drawn red on a black-white-red tag, and both
+are black on a black-and-white tag. `Canvas c(profile)`, `renderForProfile` and `renderOptionsFor(profile)` take the
+tag's colours; `Canvas(w, h)` has all four, and a black-and-white canvas is `Canvas(w, h, Ink::White, false, false)`.
+`fitInk` and `forColors` apply the rule to a drawing, and `send` does it before encoding. Pictures keep yellow only when
+the image element's `yellow` option is on and the tag has yellow (`QuantizeOptions::yellow`).
+
 ### Bluetooth on Linux
 
 `LinuxBle` talks to the kernel directly, with no BlueZ libraries and no D-Bus, so the binary stays static
 (§13.3): discovery through the management socket (Start Discovery for LE, Device Found events with the
 advertising data) and the GATT link through an L2CAP socket on the ATT channel, with the GATT client in
-`linux/att.cpp` (MTU 247, service FEF0, its two characteristics and notifications).
+`linux/att.cpp` (MTU 247; service FEF0 and its two characteristics for a PickSmart tag, the XTE service
+`00002760-08c2-11e1-9073-0e8ac72e1001` and its two for a Poshiji tag; notifications).
+
+`Ble::connect(address, random, protocol, log, err)` takes the protocol (`profile.protocol()`), so the GATT client
+looks for the right service; `send` passes it for you. A program that implements its own `Ble` must too.
 
 It needs root or two capabilities on the binary:
 
@@ -159,10 +172,13 @@ Not yet checked on the device: see `docs/design.md` §12.
 
 ### The tag registry
 
-The library takes a tag's type from a list, not from the air. The CardputerZero's scan does see the type code in the
-advertising data (`eptag list` shows it), but Windows saw none, so the list stays the one source. The list is
-`$XDG_CONFIG_HOME/et01/tags.conf`, by default `~/.config/et01/tags.conf`, written with the two known tags the first
-time `Registry::loadDefault()` or `eptag` runs. The CardputerZero app, `eptag` and any program using the library share it.
+The library takes a tag's type from a list, not from the air. The CardputerZero's scan does see the type in the
+advertising data (`eptag list` shows it; `FoundTag::advertisedType` reads it), but Windows saw none for the PickSmart
+tags, so the list stays the one source. A type is a PickSmart code in hexadecimal (`0033`) or a Poshiji model
+(`PSJ-213`); `TagEntry::tagType` reads either. `eptag` and the CardputerZero app read the advertisement only to fill
+in a tag the list does not have yet. The list is `$XDG_CONFIG_HOME/et01/tags.conf`, by default
+`~/.config/et01/tags.conf`, written with the two known tags the first time `Registry::loadDefault()` or `eptag` runs.
+The CardputerZero app, `eptag` and any program using the library share it.
 
 ```ini
 [NEMR92943940]
@@ -174,7 +190,13 @@ type = 410B
 description = Tag B, 2.1" BWR
 ; optional: mirror = auto | on | off   resolution = 128x250   shift = 0 (rows, + down)   invert = off (180°)
 ;           address = FF:FF:92:12:94:91   address_type = public | random   (default: from the name, public)
+
+[37391610591C]
+type = PSJ-213
+description = Poshiji 2.13" BWRY
 ```
+
+A Poshiji tag's name is its address with the bytes reversed (`37391610591C` is `1C:59:10:16:39:37`).
 
 ## The `eptag` command line (Linux)
 
@@ -192,11 +214,11 @@ eptag help | version
 
 | Option | Meaning |
 | --- | --- |
-| `--tag NAME` | the advertised name (`NEMR...`); its type comes from `tags.conf`. A design that names its tag needs no `--tag` |
-| `--type CODE` | the type code when the tag is not in `tags.conf` (`0033`, `410B`, ...) |
+| `--tag NAME` | the advertised name (`NEMR...`, or `37391610591C` for a Poshiji tag); its type comes from `tags.conf`, else from its advertisement. A design that names its tag needs no `--tag` |
+| `--type CODE` | the type when the tag is not in `tags.conf`: a PickSmart code (`0033`, `410B`, ...) or a Poshiji model (`PSJ-213`) |
 | `--design FILE` | an `.eptag` design; `--set KEY=VALUE` fills its `{placeholders}` (repeat it) |
 | `--image FILE` | a PNG, JPEG, BMP or GIF picture, fitted to the visible area; `--dither` for photos |
-| `--text "A\|!B"` | one centred line per `\|`; `!` at the start makes the line red |
+| `--text "A\|!B"` | one centred line per `\|`; `!` at the start makes the line red (yellow on a tag with yellow and no red, black on a black-and-white tag) |
 | `--test` | the test pattern (shows rotation, mirror and the visible rows) |
 | `--preview FILE` | saves the drawing that would be sent (`.png`, or `.ppm`) |
 | `--no-send` | stops after drawing and encoding |
@@ -213,6 +235,8 @@ eptag send --tag NEMR92943940 --test
 eptag send --tag NEMR92129491 --image logo.png --preview /tmp/logo.png
 eptag send --design status.eptag --set state=DONE --set percent=100
 eptag --simulate send --tag NEMR92943940 --text "HELLO|!SALE 50%" --preview /tmp/t.png
+eptag send --tag 37391610591C --test                  # a Poshiji PSJ-213: the test pattern has a yellow block
+eptag --simulate send --tag 37391610591C --type PSJ-213 --test --verbose   # a simulated Poshiji tag
 ```
 
 ## The concept: HM-01's status card every 5 minutes
@@ -286,7 +310,7 @@ Two projects, both .NET 11:
 
 | Project | Target | What it has |
 | --- | --- | --- |
-| `src/EPaperTags.Core` | `net11.0`, no Windows APIs | Profiles (`ProfileCatalog`, `TagProfile`), the image encoder, the upload protocol (`ImageUploader` over `ITagTransport`), `SimulatedTag`, the design format (`Design`, `DesignJson`), the renderer (`Canvas`, `DesignRenderer`), `QuickDesigns` and `Templates`, PNG (`PngCodec`), `PictureFile`, the tag registry (`TagRegistry`), the fonts |
+| `src/EPaperTags.Core` | `net11.0`, no Windows APIs | Profiles (`ProfileCatalog`, `TagProfile`, the Poshiji models in `XteCatalog`), the image encoders (`ImageEncoder`, `XteEncoder`), the upload protocols (`ImageUploader`, `XteUploader` over `ITagTransport`), the simulated tags (`SimulatedTag`, `SimulatedXteTag`), the design format (`Design`, `DesignJson`), the renderer (`Canvas`, `DesignRenderer`), `QuickDesigns` and `Templates`, PNG (`PngCodec`), `PictureFile`, the tag registry (`TagRegistry`), the fonts |
 | `src/EPaperTags.Windows` | `net11.0-windows10.0.19041.0` | Bluetooth through WinRT (`TagScanner`, `WinRtTagTransport`), picture files through WIC (`WicImageDecoder`: PNG, JPEG, BMP, GIF, TIFF) and **`TagClient`**, the one-call sender; ships the default `tags.json` |
 
 Reference `EPaperTags.Windows` (it brings the core). The program's target must be
@@ -321,7 +345,7 @@ await client.SendAsync(tag, bitmap);                              // a TagBitmap
 await client.SendImageAsync(tag, File.ReadAllBytes("logo.png"), dither: true);   // a picture, fitted
 await client.SendAsync(tag, profile =>                            // draw for the tag's own size
 {
-    var c = new Canvas(profile);                                  // white, red only when the tag has it
+    var c = new Canvas(profile);                                  // white, in the tag's colours
     c.Rect(0, 0, profile.Width, 24, Paint.Black);
     c.TextBox(6, 0, profile.Width - 12, 24, "CREALITY HI", new TextStyle(FontFace.Mech, Bold: true, Size: 16,
         VAlign: VAlign.Middle), Paint.White);
@@ -338,7 +362,7 @@ var options = new SendOptions
 {
     Simulate = true,           // a simulated tag: the whole protocol, no Bluetooth (tests, CI)
     NoSend = false,            // true: draw and encode only (Result.Image has the drawing and the bytes)
-    Type = null,               // "0033", "410B"... when neither the tag list nor the advertisement gives it
+    Type = null,               // "0033", "410B", "PSJ-213"... when neither the tag list nor the advertisement gives it
     Mirror = null, Shift = null, Invert = null, ScanSize = null,   // override the tag list's settings
     ScanTime = TimeSpan.FromSeconds(8),
 };
@@ -354,14 +378,19 @@ elements (WIC by default).
 
 - `Canvas` draws with the rules of §6, so what it draws is what Tag Studio and the C++ library draw: `Rect`,
   `Ellipse`, `Line`, `Bar`, `Text` (at a baseline), `TextBox` (aligned, wrapped, fitted), `Image` (a picture, with
-  the image element's options), `Blit`, `Pixel`, `Clear`. Colours are `Paint.Black`, `White`, `Red` (`None` for no
-  fill or stroke); red is drawn black on a canvas without red.
+  the image element's options), `Blit`, `Pixel`, `Clear`. Colours are `Paint.Black`, `White`, `Red`, `Yellow`
+  (`None` for no fill or stroke). A colour the canvas lacks becomes its other colour, else black (§6.1):
+  `new Canvas(profile)` and `RenderOptions.For(profile)` take the tag's colours; `new Canvas(w, h)` has all four, and
+  a black-and-white canvas is `new Canvas(w, h, Ink.White, hasRed: false, hasYellow: false)`.
+  `TagBitmap.ForColors(hasRed, hasYellow)` and `TagBitmap.Fit(ink, hasRed, hasYellow)` apply the same rule to a
+  drawing; `TagClient` does it before every send.
 - `Design` is the `.eptag` document: `DesignJson.Load / Save / Parse / Write`, `Elements` (`TextElement`,
   `RectElement`, `EllipseElement`, `LineElement`, `ImageElement`, `BitmapElement`, `BarElement`), `Values` (the sample
   values), `PlaceholderKeys()`, `ScaleTo(w, h)`, `Find<T>(id)` to change an element before drawing.
 - `DesignRenderer.Render(design, values)` gives the `TagBitmap` at the design's size;
   `DesignRenderer.RenderForProfile(design, profile, values)` gives it at a tag's size.
-- `QuickDesigns.TestPattern(profile)`, `QuickDesigns.Text("L1|!L2", profile)` (a line starting with `!` is red),
+- `QuickDesigns.TestPattern(profile)` (a yellow block when the tag has yellow), `QuickDesigns.Text("L1|!L2", profile)`
+  (a line starting with `!` is red),
   `QuickDesigns.Image(file, profile, dither)` and `Templates.Load("status")` (message, badge, price, shelf, status).
 - A picture you put in a design: store it as `PictureFile.ToDesignPng(image)` (§5 "Pictures") so the C++ library
   draws it the same.

@@ -1,7 +1,7 @@
 #pragma once
 
-// Which type (and overrides) each tag has, by its advertised name: the tags
-// do not advertise their type (docs/design.md §7). On Linux the file is
+// Which type (and overrides) each tag has, by its advertised name
+// (docs/design.md §7): sends take the type from here. On Linux the file is
 // $XDG_CONFIG_HOME/et01/tags.conf, an INI file:
 //
 //   [NEMR92943940]
@@ -9,6 +9,10 @@
 //   description = Tag A, 2.9" BWR
 //   ; mirror = auto | on | off   resolution = 128x296   shift = 0   invert = off
 //   ; address = FF:FF:92:94:39:40   address_type = random | public
+//
+//   [37391610591C]
+//   type = PSJ-213
+//   description = Poshiji 2.13" BWRY
 
 #include <stdint.h>
 
@@ -24,16 +28,18 @@ enum class Tri : uint8_t { Auto, On, Off };
 struct TagEntry {
     std::string name;
     std::string description;
-    std::string type;           // hex type code ("0033"); empty = unknown
+    std::string type;           // PickSmart hex code ("0033") or Poshiji model ("PSJ-213"); empty = unknown
     Tri         mirror = Tri::Auto;
     std::string resolution;     // scan canvas "128x296"; empty = from the type
     int         shift = 0;      // rows, + down
     bool        invert = false; // turn the drawing 180 degrees
-    std::string address;        // empty = from the name (NEMR...)
+    std::string address;        // empty = from the name (NEMR..., or a Poshiji name: the address reversed)
     std::string addressType;    // "public" (default) or "random"
 
     // The type's profile with this tag's overrides applied
     bool profile(Profile& out, std::string* origin = nullptr, std::string* err = nullptr) const;
+    // The type, either protocol; false when it is empty or unreadable
+    bool tagType(TagType& out) const { return !type.empty() && parseTagType(type, out); }
     // The address and its type (random unless "public" is written)
     bool resolveAddress(uint64_t& address, bool& random) const;
 };

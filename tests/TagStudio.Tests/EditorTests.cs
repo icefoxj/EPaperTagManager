@@ -13,10 +13,10 @@ namespace TagStudio.Tests;
 /// </summary>
 public class EditorTests
 {
-    private static MainViewModel NewVm()
+    private static MainViewModel NewVm(params TagEntry[] extra)
     {
         var registry = TagRegistry.Parse("{ \"tags\": {} }");
-        foreach (var e in TagRegistry.BuiltIn)
+        foreach (var e in TagRegistry.BuiltIn.Concat(extra))
         {
             registry.Set(e);
         }
@@ -266,6 +266,30 @@ public class EditorTests
         vm.FitToTagCommand.Execute(null);
         Assert.Equal((p.Width, p.VisibleHeight), (vm.Design.Width, vm.Design.Height));
         Assert.Equal("", vm.SizeHint);
+    }
+
+    [Fact]
+    public void Yellow_paints_yellow_on_a_poshiji_tag_and_red_on_tag_a()
+    {
+        var vm = NewVm(new TagEntry("37391610591C", "PSJ-213", "PSJ-213"));
+        vm.SelectedTag = vm.TagChoices.Single(c => c.Name == "37391610591C");
+        Assert.True(vm.HasYellow);
+        Assert.Contains("BWRY", vm.CanvasCaption);
+
+        vm.CurrentInk = Ink.Yellow;
+        Assert.True(vm.InkYellow);
+        Assert.False(vm.InkRed);
+        vm.Tool = Tool.Pen;
+        vm.PenSize = 3;
+        Drag(vm, 100, 60, 110, 60);
+        Assert.Equal(Ink.Yellow, vm.Rendered[105, 60]);
+        var layer = Assert.IsType<BitmapElement>(Assert.Single(vm.Design.Elements));
+        Assert.Equal(BitmapElement.Yellow, layer[105, 60]);
+
+        vm.SelectedTag = vm.TagChoices.Single(c => c.Name == "NEMR92943940"); // tag A: no yellow
+        Assert.False(vm.HasYellow);
+        Assert.Equal(Ink.Red, vm.Rendered[105, 60]);
+        Assert.Equal(BitmapElement.Yellow, layer[105, 60]);
     }
 
     [Fact]

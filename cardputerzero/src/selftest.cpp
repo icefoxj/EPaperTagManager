@@ -396,6 +396,22 @@ void testApp(const std::string& root){
     a.cursorX = 60;
     a.key(KeyEvent::chr('l'));
     CHECK(a.view().get(50, 41) == eptag::Ink::Black && a.view().get(50, 39) == eptag::Ink::Black);
+    // yellow: kept yellow in the layer, drawn red on a tag without yellow
+    a.key(KeyEvent::chr('b'));   // brushes 1 2 3 5 8: 3 -> 5 -> 8 -> 1
+    a.key(KeyEvent::chr('b'));
+    a.key(KeyEvent::chr('b'));
+    CHECK(a.brush == 1);
+    a.cursorX = 30;
+    a.cursorY = 20;
+    a.key(KeyEvent::chr('4'));
+    CHECK(a.ink == 4);
+    press(a, Key::Enter);
+    if (eptag::Element* l = a.paintLayer(false)) CHECK(eptag::bitmapPixel(*l, 30, 20) == 4);
+    {
+        eptag::Profile p;
+        const bool yellowTag = a.currentProfile(p) && p.hasYellow();
+        CHECK(a.view().get(30, 20) == (yellowTag ? eptag::Ink::Yellow : eptag::Ink::Red));
+    }
     scr.draw(a);
     // eraser: the layer goes transparent again
     a.key(KeyEvent::chr('e'));
@@ -559,6 +575,42 @@ void testApp(const std::string& root){
     CHECK(a.confirm.active);
     press(a, Key::Esc);
     CHECK(!a.confirm.active && a.tagRows.size() == 2);
+
+    printf("a tag only the scan hears (Poshiji)\n");
+    {
+        eptag::FoundTag f;
+        f.name = "37391610591C";
+        CHECK(eptag::xteAddressFromName(f.name, f.address));
+        f.randomAddress = false;
+        f.rssi = -70;
+        f.hasXte = true;
+        f.xte.deviceNumber = 140;
+        f.xte.batteryPercent = 87;
+        f.xte.firmware = "4.0.2";
+        radio.addSimulatedHeard(f);
+    }
+    a.key(KeyEvent::chr('r'));
+    a.tick(10);
+    CHECK(a.tagRows.size() == 3);
+    if (a.tagRows.size() == 3){
+        CHECK(!a.tagRows[2].registered && a.tagRows[2].battery == "87%");
+        press(a, Key::Down, 2);
+        CHECK(a.tagSel == 2);
+        a.key(KeyEvent::chr('t'));
+        CHECK(a.screen == Screen::Setup && a.setupTag.type == "PSJ-213" && a.setupModified);
+        scr.draw(a);
+        press(a, Key::Esc);   // adds it to the list with the advertised type
+        CHECK(a.screen == Screen::Tags);
+        const eptag::TagEntry* p = a.registry().find("37391610591C");
+        CHECK(p && p->type == "PSJ-213");
+        CHECK(a.tagRows.size() == 3 && a.tagRows[2].registered && a.tagRows[2].profileOk);
+        if (a.tagRows.size() == 3) CHECK(a.tagRows[2].profile.hasYellow() && a.tagRows[2].profile.width == 250);
+        // a listed tag opens TAG SETUP unchanged
+        a.key(KeyEvent::chr('t'));
+        CHECK(a.screen == Screen::Setup && !a.setupModified);
+        press(a, Key::Esc);
+        press(a, Key::Up, 2);
+    }
 
     printf("session kept across runs\n");
     a.key(KeyEvent::chr('o'));

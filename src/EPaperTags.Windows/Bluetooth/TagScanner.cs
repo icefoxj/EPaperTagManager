@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using EPaperTags.Core.Advertising;
+using EPaperTags.Core.Codec;
+using EPaperTags.Core.Registry;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 
@@ -12,13 +14,27 @@ namespace EPaperTags.Windows.Bluetooth;
 /// <param name="Advertisement">Manufacturer data 0x5053, when the advertisement carried it.</param>
 /// <param name="AdvertisesPickSmartService">True when the advertisement carried service FEF0, FDF0 or FCF0.</param>
 /// <param name="SeenAt">When it was last heard.</param>
+/// <param name="Xte">Manufacturer data 0x5258 of a Poshiji tag, when the advertisement carried it.</param>
 public sealed record FoundTag(
     ulong Address,
     string? Name,
     short Rssi,
     TagAdvertisement? Advertisement,
     bool AdvertisesPickSmartService,
-    DateTimeOffset SeenAt);
+    DateTimeOffset SeenAt,
+    XteAdvertisement? Xte = null)
+{
+    /// <summary>The type the advertisement gave (a PickSmart code or a Poshiji device number), if any.</summary>
+    public TagType? AdvertisedType => TagRegistry.AdvertisedType(Advertisement, Xte);
+
+    /// <summary>"0033", "PSJ-213" or "—".</summary>
+    public string TypeText => AdvertisedType?.ToString() ?? "—";
+
+    /// <summary>"3.0 V" (PickSmart), "99 %" (Poshiji) or "—".</summary>
+    public string BatteryText => Xte is { } x ? $"{x.BatteryPercent} %"
+        : Advertisement is { } a ? $"{a.BatteryVolts:0.0} V"
+        : "—";
+}
 
 /// <summary>A scan's result: the tags and how many Bluetooth devices were seen in all.</summary>
 public sealed record ScanResult(IReadOnlyList<FoundTag> Tags, int DevicesSeen);
@@ -29,7 +45,10 @@ public static class TagScanner
     private static readonly Guid[] ServiceUuids =
         TagAdvertisement.ServiceShortIds.Select(id => BluetoothUuidHelper.FromShortId(id)).ToArray();
 
-    /// <summary>Whether an advertised name looks like a tag's (NEMR... or PICKSMART).</summary>
+    /// <summary>
+    /// Whether an advertised name looks like a PickSmart tag's (NEMR... or PICKSMART). Poshiji tags are known by their
+    /// manufacturer data: their names (the address reversed) look like any 12 hexadecimal digits.
+    /// </summary>
     public static bool IsTagName(string? name) =>
         name is not null && (name.StartsWith("NEMR", StringComparison.OrdinalIgnoreCase)
                              || name.Equals("PICKSMART", StringComparison.OrdinalIgnoreCase));
@@ -62,9 +81,16 @@ public static class TagScanner
             TagAdvertisement? advertisement = manufacturer.Count > 0
                 ? TagAdvertisement.Parse(WinRtBuffers.ToBytes(manufacturer[0].Data))
                 : null;
+            // A Poshiji tag alternates its record with a 2-byte "ff 01" under the same id: Parse rejects that one.
+            XteAdvertisement? xte = null;
+            foreach (var section in e.Advertisement.GetManufacturerDataByCompanyId(XteAdvertisement.ManufacturerId))
+            {
+                xte ??= XteAdvertisement.Parse(WinRtBuffers.ToBytes(section.Data));
+            }
+
             bool hasService = e.Advertisement.ServiceUuids.Any(uuid => ServiceUuids.Contains(uuid));
 
-            bool relevant = IsTagName(name) || advertisement is not null || hasService
+            bool relevant = IsTagName(name) || advertisement is not null || xte is not null || hasService
                 || e.BluetoothAddress == includeAddress || found.ContainsKey(e.BluetoothAddress);
             if (!relevant)
             {
@@ -75,12 +101,13 @@ public static class TagScanner
             var now = DateTimeOffset.Now;
             var tag = found.AddOrUpdate(
                 e.BluetoothAddress,
-                _ => new FoundTag(e.BluetoothAddress, name, e.RawSignalStrengthInDBm, advertisement, hasService, now),
+                _ => new FoundTag(e.BluetoothAddress, name, e.RawSignalStrengthInDBm, advertisement, hasService, now, xte),
                 (_, old) => old with
                 {
                     Name = name ?? old.Name,
                     Rssi = e.RawSignalStrengthInDBm,
                     Advertisement = advertisement ?? old.Advertisement,
+                    Xte = xte ?? old.Xte,
                     AdvertisesPickSmartService = old.AdvertisesPickSmartService || hasService,
                     SeenAt = now,
                 });

@@ -289,7 +289,7 @@ const PlainMask& plainMask(const std::string& s, int size, bool bold){
     m.asc = size + 1;
     m.w = plainWidth(s, size, bold) + 3;
     m.h = m.asc + static_cast<int>(ceil(size * 0.3)) + 1;
-    eptag::Canvas t(m.w * S, m.h * S, eptag::Ink::White, false);
+    eptag::Canvas t(m.w * S, m.h * S, eptag::Ink::White, false, false);
     t.text(1.0 * S, m.asc * S, s, eptag::FontFace::Sans, bold, size * S, eptag::Paint::Black);
     const eptag::Bitmap& b = t.bitmap();
     m.a.assign(static_cast<size_t>(m.w) * m.h, 0);
@@ -384,7 +384,8 @@ int plainWrapped(Canvas& cv, const std::string& s, int x, int y, int w, int line
 // ---------------------------------------------------------------- tag pixels
 
 Color inkColor(eptag::Ink ink){
-    return ink == eptag::Ink::Black ? pal::ink : ink == eptag::Ink::Red ? pal::red : pal::paper;
+    return ink == eptag::Ink::Black ? pal::ink : ink == eptag::Ink::Red ? pal::red
+           : ink == eptag::Ink::Yellow ? pal::tagYellow : pal::paper;
 }
 
 // The drawing's view on screen: 1:1 when it fits, else a whole-number reduction
@@ -448,6 +449,7 @@ void thumb(Canvas& cv, const eptag::Bitmap& b, int rows, int x, int y, int maxW,
                     const eptag::Ink ink = b.get(xx, yy);
                     if (ink == eptag::Ink::Black){ r += 22; g += 24; bl += 27; }
                     else if (ink == eptag::Ink::Red){ r += 200; g += 16; bl += 46; }
+                    else if (ink == eptag::Ink::Yellow){ r += 227; g += 181; bl += 5; }
                     else { r += 244; g += 241; bl += 232; }
                     n++;
                 }
@@ -621,8 +623,8 @@ void tagsScreen(Canvas& cv, App& a){
         } else {
             text(cv, "--", colRssi, base, kLab, s ? pal::bezel : pal::dim);
         }
-        text(cv, r.hasBattery ? fmt("%.1fV", r.batteryVolts) : "--", colBat, base, kLab,
-             r.hasBattery ? sc : (s ? pal::bezel : pal::dim));
+        text(cv, r.battery.empty() ? "--" : r.battery, colBat, base, kLab,
+             !r.battery.empty() ? sc : (s ? pal::bezel : pal::dim));
         if (!r.lastSent.empty()){
             const std::string t = r.lastSentSimulated ? "SIM " + r.lastSent : r.lastSent;
             text(cv, t, colSent - 4.0f, base, kLab, sc, Align::Right);
@@ -644,10 +646,14 @@ void tagsScreen(Canvas& cv, App& a){
         std::string line;
         if (r.registered && r.profileOk){
             const eptag::Profile& p = r.profile;
-            const int parts = (p.payloadBytes() + 239) / 240;
-            line = fmt("TYPE %s  ROT %d%s  %s  %s  %d PARTS", r.type.c_str(), p.rotationCcw,
-                       p.mirrorX ? " MIRROR" : "", p.hasSecondColor() ? "BWR" : "BW",
-                       p.format == eptag::PayloadFormat::Planes ? "PLANES" : "LINES", parts);
+            if (p.format == eptag::PayloadFormat::Xtek){
+                line = fmt("TYPE %s  ROT %d  %s  XTEK BLOCKS", r.type.c_str(), p.rotationCcw, p.colorLetters());
+            } else {
+                const int parts = (p.payloadBytes() + 239) / 240;
+                line = fmt("TYPE %s  ROT %d%s  %s  %s  %d PARTS", r.type.c_str(), p.rotationCcw,
+                           p.mirrorX ? " MIRROR" : "", p.colorLetters(),
+                           p.format == eptag::PayloadFormat::Planes ? "PLANES" : "LINES", parts);
+            }
             if (p.visibleHeight > 0 && p.visibleHeight < p.height) line += fmt("  %d/%d ROWS", p.visibleHeight, p.height);
         } else if (r.registered){
             line = "TYPE " + (r.type.empty() ? std::string("?") : r.type) + ": NO PROFILE, T FIXES IT";
@@ -891,11 +897,11 @@ void designScreen(Canvas& cv, App& a, bool blink){
 // ---------------------------------------------------------------- paint
 
 const char* inkName(int ink){
-    return ink == 0 ? "ERASER" : ink == 1 ? "WHITE" : ink == 3 ? "RED" : "BLACK";
+    return ink == 0 ? "ERASER" : ink == 1 ? "WHITE" : ink == 3 ? "RED" : ink == 4 ? "YELLOW" : "BLACK";
 }
 
 Color inkSwatch(int ink){
-    return ink == 1 ? pal::paper : ink == 3 ? pal::red : ink == 2 ? pal::ink : pal::dim;
+    return ink == 1 ? pal::paper : ink == 3 ? pal::red : ink == 4 ? pal::tagYellow : ink == 2 ? pal::ink : pal::dim;
 }
 
 void paintScreen(Canvas& cv, App& a, bool blink){
@@ -1128,6 +1134,7 @@ void sendScreen(Canvas& cv, App& a, bool blink){
         case SendState::Done:
             text(cv, "SENT", 4.0f, 152.0f, kSmall, pal::yellow);
             plain(cv, s.simulated ? "The simulated tag received the image."
+                                  : s.profile.protocol() == eptag::Protocol::Xte ? "The tag refreshes now."
                                   : (s.linkClosed ? "The tag refreshes now (15-30 s)." : "Sent; the link may still be up."),
                   44, 153, 11, pal::text, 270);
             hints(cv, {{"ENTER", "BACK"}, {"S", "SEND AGAIN"}});
@@ -1200,8 +1207,9 @@ void setupScreen(Canvas& cv, App& a){
     if (t.profile(p, &origin, &err)){
         const int v = p.visibleHeight > 0 ? p.visibleHeight : p.height;
         std::string line = fmt("%dX%d ROT %d%s%s %s %s", p.width, v, p.rotationCcw, p.mirrorX ? " MIRROR X" : "",
-                               p.mirrorY ? " MIRROR Y" : "", p.hasSecondColor() ? "BWR" : "BW",
-                               p.format == eptag::PayloadFormat::Planes ? "PLANES" : "LINES");
+                               p.mirrorY ? " MIRROR Y" : "", p.colorLetters(),
+                               p.format == eptag::PayloadFormat::Planes ? "PLANES"
+                               : p.format == eptag::PayloadFormat::Lines ? "LINES" : "XTEK");
         uint64_t addr = 0;
         bool rnd = true;
         if (t.resolveAddress(addr, rnd)) line += "  " + eptag::formatAddress(addr);
@@ -1233,7 +1241,8 @@ void helpScreen(Canvas& cv, const App& a){
     static const KeyLine kFiles[] = {{"Z C", "TABS"},           {"F X", "SELECT"},       {"ENTER", "OPEN / ADD / NEW"},
                                      {"BKSP", "DELETE FILE"},   {"R", "REFRESH"},        {"ESC", "BACK"}};
     static const KeyLine kPaint[] = {{"ARROWS", "MOVE THE CURSOR"}, {"SPACE", "PEN DOWN / UP"}, {"ENTER", "ONE DOT"},
-                                     {"1 2 3", "BLACK WHITE RED"},  {"0 E", "ERASER"},          {"B", "BRUSH 1-8"},
+                                     {"1 2", "BLACK / WHITE"},      {"3 4", "RED / YELLOW"},    {"0 E", "ERASER"},
+                                     {"B", "BRUSH 1-8"},
                                      {"L", "LINE: L, MOVE, L"},     {"K", "FILL"},              {"G", "STEP 1 / 8 PX"},
                                      {"U Y", "UNDO / REDO"},        {"BKSP", "CLEAR PAINT"},    {"ESC", "BACK TO DESIGN"}};
     static const KeyLine kSend[] = {{"ENTER", "SEND / BACK"}, {"S", "SEND AGAIN"}, {"ESC", "BACK"}};
@@ -1245,7 +1254,7 @@ void helpScreen(Canvas& cv, const App& a){
     switch (a.helpFrom){
         case Screen::Design: lines = kDesign; n = 18; title = "DESIGN"; break;
         case Screen::Files: lines = kFiles; n = 6; title = "FILES"; break;
-        case Screen::Paint: lines = kPaint; n = 12; title = "PAINT"; break;
+        case Screen::Paint: lines = kPaint; n = 13; title = "PAINT"; break;
         case Screen::Send: lines = kSend; n = 3; title = "SEND"; break;
         case Screen::Setup: lines = kSetup; n = 5; title = "TAG SETUP"; break;
         default: break;

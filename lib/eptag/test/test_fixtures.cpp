@@ -29,6 +29,7 @@ std::string unescape(const std::string& s){
 struct Fixture {
     std::string name;
     bool        red = true;
+    bool        yellow = true;
     Values      values;
 };
 
@@ -59,6 +60,7 @@ std::vector<Fixture> readList(const std::string& path){
             if (eq == std::string::npos) continue;
             const std::string k = unescape(kv.substr(0, eq)), v = unescape(kv.substr(eq + 1));
             if (k == "red") f.red = v != "0";
+            else if (k == "yellow") f.yellow = v != "0";
             else f.values[k] = v;
         }
         list.push_back(f);
@@ -66,16 +68,19 @@ std::vector<Fixture> readList(const std::string& path){
     return list;
 }
 
-Ink inkOfRgb(const uint8_t* p, bool& ok){
+Ink fixtureInk(const uint8_t* p, bool& ok){
     ok = true;
     if (p[0] == 255 && p[1] == 255 && p[2] == 255) return Ink::White;
     if (p[0] == 0 && p[1] == 0 && p[2] == 0) return Ink::Black;
     if (p[0] == 255 && p[1] == 0 && p[2] == 0) return Ink::Red;
+    if (p[0] == 255 && p[1] == 255 && p[2] == 0) return Ink::Yellow;
     ok = false;
     return Ink::White;
 }
 
-const char* inkName(Ink i){ return i == Ink::White ? "white" : i == Ink::Black ? "black" : "red"; }
+const char* inkName(Ink i){
+    return i == Ink::White ? "white" : i == Ink::Black ? "black" : i == Ink::Yellow ? "yellow" : "red";
+}
 
 }  // namespace
 
@@ -106,6 +111,7 @@ TEST(render_fixtures_match_csharp){
         }
         RenderOptions o;
         o.red = f.red;
+        o.yellow = f.yellow;
         const Bitmap got = render(d, f.values, o);
         if (got.width() != expected.width() || got.height() != expected.height()){
             check::failures()++;
@@ -118,7 +124,7 @@ TEST(render_fixtures_match_csharp){
         for (int y = 0; y < got.height(); y++){
             for (int x = 0; x < got.width(); x++){
                 bool ok = true;
-                const Ink want = inkOfRgb(&expected.data()[(static_cast<size_t>(y) * expected.width() + x) * 4], ok);
+                const Ink want = fixtureInk(&expected.data()[(static_cast<size_t>(y) * expected.width() + x) * 4], ok);
                 if (ok && got.get(x, y) == want) continue;
                 if (diff++ == 0){
                     firstX = x;
@@ -150,7 +156,7 @@ TEST(render_fixtures_match_csharp){
         for (int y = 0; y < colour.height() && y < bw.height(); y++){
             for (int x = 0; x < colour.width() && x < bw.width(); x++){
                 bool ok = true;
-                if (colour.get(x, y) != inkOfRgb(&bw.data()[(static_cast<size_t>(y) * bw.width() + x) * 4], ok)) differ++;
+                if (colour.get(x, y) != fixtureInk(&bw.data()[(static_cast<size_t>(y) * bw.width() + x) * 4], ok)) differ++;
             }
         }
         CHECK(differ > 0);

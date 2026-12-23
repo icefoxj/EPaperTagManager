@@ -11,16 +11,18 @@ public sealed record ImageStyle(
     bool Red = true,
     bool Invert = false,
     int Brightness = 0,
-    int Contrast = 0);
+    int Contrast = 0,
+    bool Yellow = true);
 
 /// <summary>The image element's pipeline, step by step as in docs/design.md §6.6 and §6.10.</summary>
 public static class ImageRenderer
 {
     /// <summary>
     /// Draws a picture fitted in the box (x, y, w, h), clipped to the box and the canvas. <paramref name="tagHasRed"/>
-    /// false: no pixel is decided as red.
+    /// false: no pixel is decided as red; <paramref name="tagHasYellow"/> false: none as yellow.
     /// </summary>
-    public static void Draw(TagBitmap bmp, int x, int y, int w, int h, RgbaImage img, ImageStyle st, bool tagHasRed)
+    public static void Draw(TagBitmap bmp, int x, int y, int w, int h, RgbaImage img, ImageStyle st, bool tagHasRed,
+        bool tagHasYellow = false)
     {
         if (w <= 0 || h <= 0 || img.Width <= 0 || img.Height <= 0)
         {
@@ -70,16 +72,19 @@ public static class ImageRenderer
         // 5. Quantize.
         int n = dw * dh;
         var gray = new double[n];
-        var red = new bool[n];
+        var accent = new Ink[n];
         bool allowRed = st.Red && tagHasRed;
+        bool allowYellow = st.Yellow && tagHasYellow;
         for (int i = 0; i < n; i++)
         {
-            red[i] = allowRed && rr[i] > 170 && gg[i] < 170;
+            accent[i] = allowRed && rr[i] > 170 && gg[i] < 170 ? Ink.Red
+                : allowYellow && rr[i] > 170 && gg[i] > 170 && bb[i] < 128 ? Ink.Yellow
+                : Ink.White;
             gray[i] = 0.2126 * rr[i] + 0.7152 * gg[i] + 0.0722 * bb[i];
         }
 
         var inks = new Ink[n];
-        BwrQuantizer.Diffuse(gray, red, dw, dh, st.Threshold, st.Dither, inks);
+        BwrQuantizer.Diffuse(gray, accent, dw, dh, st.Threshold, st.Dither, inks);
 
         // 6-7. Invert, then draw clipped to the box and the canvas.
         int cx0 = Math.Max(Math.Max(0, x), px), cy0 = Math.Max(Math.Max(0, y), py);
@@ -89,7 +94,7 @@ public static class ImageRenderer
             for (int i = cx0; i < cx1; i++)
             {
                 var ink = inks[(j - py) * dw + (i - px)];
-                if (st.Invert && ink != Ink.Red)
+                if (st.Invert && ink is Ink.White or Ink.Black)
                 {
                     ink = ink == Ink.White ? Ink.Black : Ink.White;
                 }

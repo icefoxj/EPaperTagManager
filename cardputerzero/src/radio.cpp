@@ -35,6 +35,11 @@ void Radio::setSimulatedTags(const std::vector<eptag::TagEntry>& tags){
     simTags_ = tags;
 }
 
+void Radio::addSimulatedHeard(const eptag::FoundTag& tag){
+    std::lock_guard<std::mutex> l(m_);
+    simHeard_.push_back(tag);
+}
+
 RadioStatus Radio::status(){
     std::lock_guard<std::mutex> l(m_);
     RadioStatus s = st_;
@@ -56,9 +61,11 @@ std::unique_ptr<eptag::Ble> Radio::makeBle(const eptag::TagEntry* only){
     if (simulate_){
         std::unique_ptr<eptag::SimBle> sim(new eptag::SimBle());
         std::vector<eptag::TagEntry> tags;
+        std::vector<eptag::FoundTag> heard;
         {
             std::lock_guard<std::mutex> l(m_);
             tags = simTags_;
+            heard = simHeard_;
         }
         if (only) tags = {*only};
         int rssi = -52;
@@ -69,6 +76,13 @@ std::unique_ptr<eptag::Ble> Radio::makeBle(const eptag::TagEntry* only){
             f.rssi = rssi;          // simulated: not a measurement
             rssi -= 9;
             sim->tags.push_back(f);
+        }
+        if (!only){
+            for (const eptag::FoundTag& f : heard){
+                bool listed = false;
+                for (const eptag::FoundTag& s : sim->tags) listed |= s.address == f.address;
+                if (!listed) sim->tags.push_back(f);
+            }
         }
         return std::unique_ptr<eptag::Ble>(sim.release());
     }

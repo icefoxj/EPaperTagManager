@@ -1,11 +1,15 @@
 namespace EPaperTags.Core.Imaging;
 
-/// <summary>The three colours an e-paper tag shows (docs/design.md §4). The values are the C++ library's too.</summary>
+/// <summary>
+/// The colours an e-paper tag shows (docs/design.md §4): black and white, and red, yellow or both. The values are the
+/// C++ library's too.
+/// </summary>
 public enum Ink : byte
 {
     White = 0,
     Black = 1,
     Red = 2,
+    Yellow = 3,
 }
 
 /// <summary>
@@ -60,7 +64,7 @@ public sealed class TagBitmap
     /// <summary>How many pixels have this ink (tests and statistics).</summary>
     public int Count(Ink ink) => Pixels.Count(p => p == ink);
 
-    /// <summary>Pure white, black and red pixels, as the encoder and the PNG export expect.</summary>
+    /// <summary>Pure white, black, red and yellow pixels, as the encoder and the PNG export expect.</summary>
     public RgbaImage ToRgba()
     {
         var image = new RgbaImage(Width, Height);
@@ -70,6 +74,7 @@ public sealed class TagBitmap
             {
                 Ink.Black => Rgb.Black,
                 Ink.Red => Rgb.Red,
+                Ink.Yellow => Rgb.Yellow,
                 _ => Rgb.White,
             };
             image.Pixels[i * 4] = c.R;
@@ -82,8 +87,9 @@ public sealed class TagBitmap
     }
 
     /// <summary>
-    /// Reads an image that is already reduced to the three colours (or close to them) with the encoder's rules:
-    /// red when R &gt; 170 and G &lt; 170, else white when the luminance is above 128, else black.
+    /// Reads an image that is already reduced to the four colours (or close to them) with the encoder's rules:
+    /// red when R &gt; 170 and G &lt; 170, yellow when R &gt; 170, G &gt; 170 and B &lt; 128, else white when the
+    /// luminance is above 128, else black.
     /// </summary>
     public static TagBitmap FromRgba(RgbaImage image)
     {
@@ -91,21 +97,54 @@ public sealed class TagBitmap
         for (int i = 0; i < bitmap.Pixels.Length; i++)
         {
             var c = new Rgb(image.Pixels[i * 4], image.Pixels[i * 4 + 1], image.Pixels[i * 4 + 2]);
-            bitmap.Pixels[i] = BwrQuantizer.IsRed(c) ? Ink.Red : BwrQuantizer.Luminance(c) > 128 ? Ink.White : Ink.Black;
+            bitmap.Pixels[i] = BwrQuantizer.IsRed(c) ? Ink.Red
+                : BwrQuantizer.IsYellow(c) ? Ink.Yellow
+                : BwrQuantizer.Luminance(c) > 128 ? Ink.White : Ink.Black;
         }
 
         return bitmap;
     }
 
-    /// <summary>Red becomes black: what a black-and-white tag can show.</summary>
-    public TagBitmap WithoutRed()
+    /// <summary>
+    /// The ink a tag with these colours shows for <paramref name="ink"/> (docs/design.md §6.1): a colour the tag lacks
+    /// becomes its other colour (yellow → red, red → yellow), else black.
+    /// </summary>
+    public static Ink Fit(Ink ink, bool hasRed, bool hasYellow) => ink switch
+    {
+        Ink.Red when !hasRed => hasYellow ? Ink.Yellow : Ink.Black,
+        Ink.Yellow when !hasYellow => hasRed ? Ink.Red : Ink.Black,
+        _ => ink,
+    };
+
+    /// <summary>What a tag with these colours can show (<see cref="Fit"/> on every pixel); the same bitmap when nothing changes.</summary>
+    public TagBitmap ForColors(bool hasRed, bool hasYellow)
+    {
+        if (hasRed && hasYellow)
+        {
+            return this;
+        }
+
+        var copy = Clone();
+        for (int i = 0; i < copy.Pixels.Length; i++)
+        {
+            copy.Pixels[i] = Fit(copy.Pixels[i], hasRed, hasYellow);
+        }
+
+        return copy;
+    }
+
+    /// <summary>Red and yellow become black: what a black-and-white tag can show.</summary>
+    public TagBitmap WithoutRed() => ForColors(false, false);
+
+    /// <summary>A copy with every pixel of one ink changed to another.</summary>
+    public TagBitmap Replaced(Ink from, Ink to)
     {
         var copy = Clone();
         for (int i = 0; i < copy.Pixels.Length; i++)
         {
-            if (copy.Pixels[i] == Ink.Red)
+            if (copy.Pixels[i] == from)
             {
-                copy.Pixels[i] = Ink.Black;
+                copy.Pixels[i] = to;
             }
         }
 

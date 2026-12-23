@@ -6,41 +6,48 @@ namespace EPaperTags.Core.Rendering;
 
 /// <summary>
 /// Drawing from code by the rules of docs/design.md §6 (the C++ library's <c>Canvas</c> has the same calls): for
-/// programs that make a tag image without a design file. On a canvas without red, red is drawn as black.
+/// programs that make a tag image without a design file. A colour the canvas lacks is drawn in its other colour, else
+/// black (<see cref="TagBitmap.Fit"/>).
 /// </summary>
 public sealed class Canvas
 {
     public TagBitmap Bitmap { get; }
 
-    /// <summary>False on a black-and-white tag: red paints black and images get no red.</summary>
+    /// <summary>False on a tag without red: red paints yellow (on a black-white-yellow tag) or black, and images get no red.</summary>
     public bool HasRed { get; }
+
+    /// <summary>False on a tag without yellow: yellow paints red (or black) and images get no yellow.</summary>
+    public bool HasYellow { get; }
 
     public int Width => Bitmap.Width;
     public int Height => Bitmap.Height;
 
-    public Canvas(int width, int height, Ink background = Ink.White, bool hasRed = true)
+    /// <summary>A canvas with the colours given: all four by default. A black-and-white tag needs both flags false.</summary>
+    public Canvas(int width, int height, Ink background = Ink.White, bool hasRed = true, bool hasYellow = true)
     {
         HasRed = hasRed;
-        Bitmap = new TagBitmap(width, height, Map(background, hasRed));
+        HasYellow = hasYellow;
+        Bitmap = new TagBitmap(width, height, Map(background));
     }
 
-    /// <summary>A canvas of the profile's drawing size, red when the tag has it.</summary>
+    /// <summary>A canvas of the profile's drawing size and colours.</summary>
     public Canvas(TagProfile profile, Ink background = Ink.White)
-        : this(profile.Width, profile.Height, background, profile.HasSecondColor)
+        : this(profile.Width, profile.Height, background, profile.HasRed, profile.HasYellow)
     {
     }
 
-    public Canvas(TagBitmap bitmap, bool hasRed = true)
+    public Canvas(TagBitmap bitmap, bool hasRed = true, bool hasYellow = true)
     {
         Bitmap = bitmap;
         HasRed = hasRed;
+        HasYellow = hasYellow;
     }
 
-    private static Ink Map(Ink ink, bool hasRed) => ink == Ink.Red && !hasRed ? Ink.Black : ink;
+    private Ink Map(Ink ink) => TagBitmap.Fit(ink, HasRed, HasYellow);
 
-    private Ink? InkOf(Paint p) => p.ToInk() is { } i ? Map(i, HasRed) : null;
+    private Ink? InkOf(Paint p) => p.ToInk() is { } i ? Map(i) : null;
 
-    public void Clear(Ink ink) => Bitmap.Fill(Map(ink, HasRed));
+    public void Clear(Ink ink) => Bitmap.Fill(Map(ink));
 
     public void Pixel(int x, int y, Paint p)
     {
@@ -122,7 +129,7 @@ public sealed class Canvas
 
     /// <summary>A picture fitted in a box (§6.6).</summary>
     public void Image(int x, int y, int w, int h, RgbaImage image, ImageStyle? style = null) =>
-        ImageRenderer.Draw(Bitmap, x, y, w, h, image, style ?? new ImageStyle(), HasRed);
+        ImageRenderer.Draw(Bitmap, x, y, w, h, image, style ?? new ImageStyle(), HasRed, HasYellow);
 
     /// <summary>A bitmap 1:1; pixels of <paramref name="transparent"/> are skipped.</summary>
     public void Blit(int x, int y, TagBitmap source, Ink? transparent = null)
@@ -134,7 +141,7 @@ public sealed class Canvas
                 var ink = source.Pixels[j * source.Width + i];
                 if (ink != transparent)
                 {
-                    Bitmap[x + i, y + j] = Map(ink, HasRed);
+                    Bitmap[x + i, y + j] = Map(ink);
                 }
             }
         }

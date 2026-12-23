@@ -72,7 +72,7 @@ bool GattClient::handleUnsolicited(const std::vector<uint8_t>& pdu, std::string*
             const uint8_t confirm = att::Confirm;
             if (!link_.send(&confirm, 1, err)) return true;
         }
-        if (le16(&pdu[1]) == h_.command) notes_.push_back(std::vector<uint8_t>(pdu.begin() + 3, pdu.end()));
+        if (le16(&pdu[1]) == h_.notify) notes_.push_back(std::vector<uint8_t>(pdu.begin() + 3, pdu.end()));
         return true;
     }
     if (isRequest(op)){
@@ -141,7 +141,7 @@ bool GattClient::open(std::string* err){
     }
     if (!findService(err) || !findCharacteristics(err) || !findCccd(err)) return false;
 
-    // 2. Notifications on FEF1
+    // 2. Notifications on FEF1 (XTE: on the notify characteristic)
     const uint8_t on[2] = {0x01, 0x00};
     req.assign({att::WriteReq});
     put16(req, h_.cccd);
@@ -151,10 +151,16 @@ bool GattClient::open(std::string* err){
         if (err) *err = "the tag refused to enable notifications: " + att::errorName(e);
         return false;
     }
-    char m[160];
-    snprintf(m, sizeof(m), "GATT: service 0x%04X (0x%04X-0x%04X), commands 0x%04X (props 0x%02X), image 0x%04X (props "
-             "0x%02X), CCCD 0x%04X, MTU %d", h_.serviceUuid, h_.service, h_.serviceEnd, h_.command, h_.commandProps,
-             h_.image, h_.imageProps, h_.cccd, mtu_);
+    char m[200];
+    if (h_.protocol == Protocol::Xte){
+        snprintf(m, sizeof(m), "GATT: XTE service (0x%04X-0x%04X), write 0x%04X (props 0x%02X), notify 0x%04X (props "
+                 "0x%02X), CCCD 0x%04X, MTU %d", h_.service, h_.serviceEnd, h_.command, h_.commandProps, h_.notify,
+                 h_.notifyProps, h_.cccd, mtu_);
+    } else {
+        snprintf(m, sizeof(m), "GATT: service 0x%04X (0x%04X-0x%04X), commands 0x%04X (props 0x%02X), image 0x%04X "
+                 "(props 0x%02X), CCCD 0x%04X, MTU %d", h_.serviceUuid, h_.service, h_.serviceEnd, h_.command,
+                 h_.commandProps, h_.image, h_.imageProps, h_.cccd, mtu_);
+    }
     log(m);
     return true;
 }
@@ -163,7 +169,8 @@ bool GattClient::findService(std::string* err){
     // All primary services (Read By Group Type): finds the service whether it
     // is declared with a 16-bit or a 128-bit UUID
     struct Found {
-        uint16_t uuid, start, end;
+        uint16_t uuid, start, end;   // uuid: 0 when the service has another 128-bit UUID (wide)
+        uint8_t  wide[16];
     };
     std::vector<Found> services;
     uint16_t start = 0x0001;
@@ -188,14 +195,25 @@ bool GattClient::findService(std::string* err){
             f.start = le16(&rsp[i]);
             f.end = le16(&rsp[i + 2]);
             uint16_t u = 0;
-            if (att::uuid16(&rsp[i + 4], len - 4, u)){
-                f.uuid = u;
-                services.push_back(f);
-            }
+            f.uuid = att::uuid16(&rsp[i + 4], len - 4, u) ? u : 0;
+            memset(f.wide, 0, sizeof(f.wide));
+            if (len - 4 == 16) memcpy(f.wide, &rsp[i + 4], 16);
+            services.push_back(f);
             last = f.end;
         }
         if (last == 0xFFFF || last < start) break;
         start = static_cast<uint16_t>(last + 1);
+    }
+    if (h_.protocol == Protocol::Xte){
+        for (const Found& f : services){
+            if (!f.uuid && memcmp(f.wide, xte::kServiceUuid, 16) == 0){
+                h_.service = f.start;
+                h_.serviceEnd = f.end;
+                return true;
+            }
+        }
+        if (err) *err = "the tag has no XTE service (00002760-08c2-11e1-9073-0e8ac72e1001): is it a Poshiji tag?";
+        return false;
     }
     static const uint16_t wanted[3] = {0xFEF0, 0xFDF0, 0xFCF0};
     for (uint16_t w : wanted){
@@ -215,7 +233,8 @@ bool GattClient::findService(std::string* err){
 bool GattClient::findCharacteristics(std::string* err){
     uint16_t start = h_.service;
     std::vector<uint8_t> req, rsp;
-    bool afterCommand = false;
+    bool afterNotify = false;
+    const bool xte = h_.protocol == Protocol::Xte;
     while (start <= h_.serviceEnd){
         req.assign({att::ReadByTypeReq});
         put16(req, start);
@@ -236,13 +255,25 @@ bool GattClient::findCharacteristics(std::string* err){
             const uint8_t props = rsp[i + 2];
             const uint16_t value = le16(&rsp[i + 3]);
             last = decl;
-            if (afterCommand && !nextDecl_) nextDecl_ = decl;
+            if (afterNotify && !nextDecl_) nextDecl_ = decl;
+            if (xte){
+                if (len - 5 != 16) continue;
+                if (memcmp(&rsp[i + 5], xte::kWriteUuid, 16) == 0){
+                    h_.command = h_.image = value;
+                    h_.commandProps = h_.imageProps = props;
+                } else if (memcmp(&rsp[i + 5], xte::kNotifyUuid, 16) == 0){
+                    h_.notify = value;
+                    h_.notifyProps = props;
+                    afterNotify = true;
+                }
+                continue;
+            }
             uint16_t u = 0;
             if (!att::uuid16(&rsp[i + 5], len - 5, u)) continue;
             if (u == h_.serviceUuid + 1){
-                h_.command = value;
-                h_.commandProps = props;
-                afterCommand = true;
+                h_.command = h_.notify = value;
+                h_.commandProps = h_.notifyProps = props;
+                afterNotify = true;
             } else if (u == h_.serviceUuid + 2){
                 h_.image = value;
                 h_.imageProps = props;
@@ -252,6 +283,17 @@ bool GattClient::findCharacteristics(std::string* err){
         start = static_cast<uint16_t>(last + 1);
     }
     char m[128];
+    if (xte){
+        if (!h_.command || !h_.notify){
+            if (err) *err = std::string("the XTE service lacks its ") + (!h_.command ? "write" : "notify") + " characteristic";
+            return false;
+        }
+        if (!(h_.notifyProps & (att::PropNotify | att::PropIndicate))){
+            if (err) *err = "the XTE notify characteristic does not notify";
+            return false;
+        }
+        return true;
+    }
     if (!h_.command || !h_.image){
         snprintf(m, sizeof(m), "the service 0x%04X lacks the characteristic 0x%04X", h_.serviceUuid,
                  !h_.command ? h_.serviceUuid + 1 : h_.serviceUuid + 2);
@@ -268,7 +310,7 @@ bool GattClient::findCharacteristics(std::string* err){
 
 bool GattClient::findCccd(std::string* err){
     const uint16_t end = nextDecl_ ? static_cast<uint16_t>(nextDecl_ - 1) : h_.serviceEnd;
-    uint16_t start = static_cast<uint16_t>(h_.command + 1);
+    uint16_t start = static_cast<uint16_t>(h_.notify + 1);
     std::vector<uint8_t> req, rsp;
     while (start <= end && start != 0){
         req.assign({att::FindInfoReq});
@@ -294,7 +336,7 @@ bool GattClient::findCccd(std::string* err){
     }
     // Most stacks put the CCCD right after the value: try it
     log("no CCCD found by Find Information; trying the handle after the value");
-    h_.cccd = static_cast<uint16_t>(h_.command + 1);
+    h_.cccd = static_cast<uint16_t>(h_.notify + 1);
     (void)err;
     return true;
 }
@@ -307,10 +349,12 @@ bool GattClient::write(uint16_t handle, uint8_t props, const uint8_t* data, size
         if (err) *err = m;
         return false;
     }
-    // With response when the characteristic allows it, else without
-    // (docs/design.md §3), as the Windows transport does
+    // PickSmart: with response when the characteristic allows it, else without
+    // (docs/design.md §3), as the Windows transport does. XTE: without
+    // response, as hass-ble-esl writes.
     std::vector<uint8_t> pdu;
-    pdu.push_back((props & att::PropWrite) ? att::WriteReq : att::WriteCmd);
+    const bool withResponse = h_.protocol == Protocol::Xte ? !(props & att::PropWriteNoRsp) : (props & att::PropWrite) != 0;
+    pdu.push_back(withResponse ? att::WriteReq : att::WriteCmd);
     put16(pdu, handle);
     pdu.insert(pdu.end(), data, data + n);
     if (pdu[0] == att::WriteCmd) return link_.send(pdu.data(), pdu.size(), err);

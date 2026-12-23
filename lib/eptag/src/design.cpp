@@ -16,6 +16,7 @@ const char* paintName(Paint p){
         case Paint::White: return "white";
         case Paint::Black: return "black";
         case Paint::Red: return "red";
+        case Paint::Yellow: return "yellow";
         default: return "none";
     }
 }
@@ -24,6 +25,7 @@ bool parsePaint(const std::string& s, Paint& out){
     if (s == "white") out = Paint::White;
     else if (s == "black") out = Paint::Black;
     else if (s == "red") out = Paint::Red;
+    else if (s == "yellow") out = Paint::Yellow;
     else if (s == "none") out = Paint::None;
     else return false;
     return true;
@@ -152,17 +154,27 @@ Element Element::makeBitmap(int x, int y, const Bitmap& b, int transparentInk){
         for (int i = 0; i < e.w; i++){
             const Ink ink = b.get(i, j);
             if (static_cast<int>(ink) == transparentInk) continue;
-            setBitmapPixel(e, i, j, ink == Ink::White ? 1 : ink == Ink::Black ? 2 : 3);
+            setBitmapPixel(e, i, j, ink == Ink::White ? 1 : ink == Ink::Black ? 2 : ink == Ink::Yellow ? 4 : 3);
         }
     }
     return e;
 }
 
+namespace {
+int yellowRowBytes(int w){ return (w + 7) / 8; }
+
+bool yellowBit(const Element& e, int x, int y){
+    const size_t i = static_cast<size_t>(y) * yellowRowBytes(e.w) + x / 8;
+    return i < e.yellowBits.size() && (e.yellowBits[i] & (0x80 >> (x % 8))) != 0;
+}
+}  // namespace
+
 int bitmapPixel(const Element& e, int x, int y){
     if (x < 0 || y < 0 || x >= e.w || y >= e.h) return 0;
     const size_t i = static_cast<size_t>(y) * rowBytes(e.w) + x / 4;
     if (i >= e.bits.size()) return 0;
-    return (e.bits[i] >> (6 - 2 * (x % 4))) & 3;   // the first pixel in the top two bits
+    const int v = (e.bits[i] >> (6 - 2 * (x % 4))) & 3;   // the first pixel in the top two bits
+    return v == 3 && yellowBit(e, x, y) ? 4 : v;
 }
 
 void setBitmapPixel(Element& e, int x, int y, int value){
@@ -170,11 +182,27 @@ void setBitmapPixel(Element& e, int x, int y, int value){
     const size_t i = static_cast<size_t>(y) * rowBytes(e.w) + x / 4;
     if (i >= e.bits.size()) return;
     const int shift = 6 - 2 * (x % 4);
-    e.bits[i] = static_cast<uint8_t>((e.bits[i] & ~(3 << shift)) | ((value & 3) << shift));
+    const int v = value == 4 ? 3 : value & 3;
+    e.bits[i] = static_cast<uint8_t>((e.bits[i] & ~(3 << shift)) | (v << shift));
+    const size_t yi = static_cast<size_t>(y) * yellowRowBytes(e.w) + x / 8;
+    const bool on = value == 4;
+    if (!on && yi >= e.yellowBits.size()) return;
+    const size_t need = static_cast<size_t>(yellowRowBytes(e.w)) * e.h;
+    if (e.yellowBits.size() < need) e.yellowBits.resize(need, 0);
+    const uint8_t mask = static_cast<uint8_t>(0x80 >> (x % 8));
+    e.yellowBits[yi] = static_cast<uint8_t>(on ? e.yellowBits[yi] | mask : e.yellowBits[yi] & ~mask);
 }
 
 void resetBitmap(Element& e){
     e.bits.assign(e.w > 0 && e.h > 0 ? static_cast<size_t>(rowBytes(e.w)) * e.h : 0, 0);
+    e.yellowBits.clear();
+}
+
+bool bitmapHasYellow(const Element& e){
+    for (uint8_t b : e.yellowBits){
+        if (b) return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- design
@@ -245,7 +273,7 @@ struct Reader {
     void paint(const char* key, Paint& v){
         const Json* j = o.find(key);
         if (!j) return;
-        if (!j->isString() || !parsePaint(j->asString(), v)) warn(std::string(key) + " is not white, black, red or none");
+        if (!j->isString() || !parsePaint(j->asString(), v)) warn(std::string(key) + " is not white, black, red, yellow or none");
     }
     template <typename E, size_t N>
     void choice(const char* key, const char* const (&names)[N], E& v){
@@ -329,6 +357,7 @@ bool readElement(const Json& o, size_t index, Element& e, std::vector<std::strin
             r.boolean("dither", e.dither);
             r.integer("threshold", e.threshold);
             r.boolean("red", e.red);
+            r.boolean("yellow", e.yellow);
             r.boolean("invert", e.invert);
             r.integer("brightness", e.brightness);
             r.integer("contrast", e.contrast);
@@ -342,6 +371,12 @@ bool readElement(const Json& o, size_t index, Element& e, std::vector<std::strin
             if (e.bits.size() != need){
                 r.warn("data does not match w x h; padded or cut");
                 e.bits.resize(need, 0);
+            }
+            r.bytes("yellow", e.yellowBits);
+            const size_t needYellow = e.w > 0 && e.h > 0 ? static_cast<size_t>((e.w + 7) / 8) * e.h : 0;
+            if (!e.yellowBits.empty() && e.yellowBits.size() != needYellow){
+                r.warn("yellow does not match w x h; padded or cut");
+                e.yellowBits.resize(needYellow, 0);
             }
             break;
         }
@@ -489,6 +524,7 @@ Json elementJson(const Element& e){
             if (!e.dither) o.set("dither", Json::boolean(false));
             if (e.threshold != def.threshold) o.set("threshold", Json::number(e.threshold));
             if (!e.red) o.set("red", Json::boolean(false));
+            if (!e.yellow) o.set("yellow", Json::boolean(false));
             if (e.invert) o.set("invert", Json::boolean(true));
             if (e.brightness) o.set("brightness", Json::number(e.brightness));
             if (e.contrast) o.set("contrast", Json::number(e.contrast));
@@ -496,6 +532,7 @@ Json elementJson(const Element& e){
         case ElementType::Bitmap:
             box();
             o.set("data", Json::string(base64Encode(e.bits.data(), e.bits.size())));
+            if (bitmapHasYellow(e)) o.set("yellow", Json::string(base64Encode(e.yellowBits.data(), e.yellowBits.size())));
             break;
         case ElementType::Bar:
             box();
@@ -771,6 +808,7 @@ Design testPattern(const Profile& p){
     d.elements.push_back(Element::makeLine(cx, 12, cx - 12, 26, Paint::Black, 4));
     d.elements.push_back(Element::makeLine(cx, 12, cx + 12, 26, Paint::Black, 4));
     d.elements.push_back(Element::makeRect(W - 60, V - 40, 48, 28, Paint::Red, Paint::None));
+    if (p.hasYellow()) d.elements.push_back(Element::makeRect(W - 112, V - 40, 48, 28, Paint::Yellow, Paint::None));
     char size[32];
     snprintf(size, sizeof(size), "%d\xC3\x97%d", W, H);   // U+00D7
     d.elements.push_back(Element::makeText(12, V - 28, 120, 16, size, FontFace::Sans, 14));

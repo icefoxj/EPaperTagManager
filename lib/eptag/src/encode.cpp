@@ -102,26 +102,180 @@ bool assemble(const std::vector<uint8_t>& white, const std::vector<uint8_t>& red
 
 bool encode(const Bitmap& scan, const Profile& profile, std::vector<uint8_t>& out, std::string* err){
     char s[160];
-    if (profile.colors == ColorMode::BlackWhiteRedYellow){
-        if (err) *err = "four-colour (BWRY) tags use another format, which is not supported";
-        return false;
-    }
     if (scan.width() != profile.scanWidth() || scan.height() != profile.scanHeight()){
         snprintf(s, sizeof(s), "the canvas is %dx%d, but the profile expects %dx%d", scan.width(), scan.height(),
                  profile.scanWidth(), profile.scanHeight());
         if (err) *err = s;
         return false;
     }
+    // The Poshiji tags take their four colours in an XTEK object
+    if (profile.format == PayloadFormat::Xtek){
+        return xte::imageObject(xte::packPixels(scan), scan.width(), scan.height(), out, err);
+    }
+    if (profile.colors == ColorMode::BlackWhiteRedYellow){
+        if (err) *err = "four-colour (BWRY) PickSmart tags use another format, which is not supported";
+        return false;
+    }
     std::vector<uint8_t> white, red;
-    packPlanes(scan, white, red);
+    if (profile.colors == ColorMode::BlackWhiteYellow){
+        // One colour plane, which a black-white-yellow tag shows in yellow
+        Bitmap s = scan;
+        for (uint8_t& v : s.data()){
+            if (v == static_cast<uint8_t>(Ink::Yellow)) v = static_cast<uint8_t>(Ink::Red);
+        }
+        packPlanes(s, white, red);
+    } else {
+        packPlanes(scan, white, red);
+    }
     return assemble(white, red, profile.hasSecondColor(), profile.format, scan.width(), scan.height(), out, err);
 }
 
 bool encode(const RgbaImage& scan, bool secondColor, PayloadFormat format, std::vector<uint8_t>& out,
             std::string* err){
+    if (format == PayloadFormat::Xtek) return xte::imageObject(xte::packPixels(scan), scan.width(), scan.height(), out, err);
     std::vector<uint8_t> white, red;
     packPlanes(scan, white, red);
     return assemble(white, red, secondColor, format, scan.width(), scan.height(), out, err);
 }
+
+// ---------------------------------------------------------------- Poshiji (XTE)
+
+namespace xte {
+
+namespace {
+// After the total length: one image, its record at offset 17, at x 0 and y 0
+const uint8_t kObjectHeader[13] = {0x01, 0, 0, 0, 0x11, 0, 0, 0, 0, 0, 0, 0, 0};
+const uint8_t kCompressionRle = 1;
+
+void putBe32(uint8_t* p, uint32_t v){
+    p[0] = static_cast<uint8_t>(v >> 24);
+    p[1] = static_cast<uint8_t>(v >> 16);
+    p[2] = static_cast<uint8_t>(v >> 8);
+    p[3] = static_cast<uint8_t>(v);
+}
+uint32_t be32(const uint8_t* p){
+    return static_cast<uint32_t>(p[0]) << 24 | static_cast<uint32_t>(p[1]) << 16 | static_cast<uint32_t>(p[2]) << 8 | p[3];
+}
+uint32_t sumFrom12(const uint8_t* p, size_t n){
+    uint32_t s = 0;
+    for (size_t i = 12; i < n; i++) s += p[i];
+    return s;
+}
+template <typename Img, typename CodeOf>
+std::vector<uint8_t> pack(const Img& scan, CodeOf codeOf){
+    const int rb = rowBytes(scan.width());
+    std::vector<uint8_t> out(static_cast<size_t>(rb) * scan.height(), 0);
+    for (int y = 0; y < scan.height(); y++){
+        for (int x = 0; x < scan.width(); x++){
+            out[static_cast<size_t>(y) * rb + x / 4] |= static_cast<uint8_t>(codeOf(x, y) << (6 - 2 * (x % 4)));
+        }
+    }
+    return out;
+}
+}  // namespace
+
+uint8_t code(Ink ink){
+    return ink == Ink::Red ? Red : ink == Ink::Yellow ? Yellow : ink == Ink::White ? White : Black;
+}
+
+uint8_t code(const Rgb& c){
+    return code(inkOfRgb(c));
+}
+
+std::vector<uint8_t> packPixels(const Bitmap& scan){
+    return pack(scan, [&](int x, int y){ return code(scan.get(x, y)); });
+}
+
+std::vector<uint8_t> packPixels(const RgbaImage& scan){
+    const std::vector<uint8_t>& px = scan.data();
+    return pack(scan, [&](int x, int y){
+        const size_t i = (static_cast<size_t>(y) * scan.width() + x) * 4;
+        Rgb c;
+        c.r = px[i];
+        c.g = px[i + 1];
+        c.b = px[i + 2];
+        return code(c);
+    });
+}
+
+std::vector<uint8_t> runLength(const uint8_t* d, size_t n){
+    std::vector<uint8_t> out;
+    out.reserve(n / 4 + 2);
+    size_t pos = 0;
+    while (pos < n){
+        const uint8_t v = d[pos];
+        size_t end = pos + 1;
+        while (end < n && end - pos < 255 && d[end] == v) end++;
+        out.push_back(static_cast<uint8_t>(end - pos));
+        out.push_back(v);
+        pos = end;
+    }
+    return out;
+}
+
+bool runLengthDecode(const uint8_t* d, size_t n, std::vector<uint8_t>& out){
+    out.clear();
+    if (n % 2) return false;
+    for (size_t i = 0; i < n; i += 2){
+        if (d[i] == 0) return false;
+        out.insert(out.end(), d[i], d[i + 1]);
+    }
+    return true;
+}
+
+bool imageObject(const std::vector<uint8_t>& pixels, int width, int height, std::vector<uint8_t>& out, std::string* err){
+    const size_t want = static_cast<size_t>(rowBytes(width)) * height;
+    if (width <= 0 || height <= 0 || pixels.size() != want){
+        char s[96];
+        snprintf(s, sizeof(s), "expected %u bytes of packed pixels, got %u", static_cast<unsigned>(want),
+                 static_cast<unsigned>(pixels.size()));
+        if (err) *err = s;
+        return false;
+    }
+    const size_t half = pixels.size() / 2;
+    const std::vector<uint8_t> first = runLength(pixels.data(), half);
+    const std::vector<uint8_t> second = runLength(pixels.data() + half, pixels.size() - half);
+    const size_t dataLength = first.size() + second.size();
+    out.assign(kDataOffset + dataLength, 0);
+    out[0] = 'X';
+    out[1] = 'T';
+    out[2] = 'E';
+    out[3] = 'K';
+    memcpy(&out[12], kObjectHeader, sizeof(kObjectHeader));
+    putBe32(&out[25], static_cast<uint32_t>(width));
+    putBe32(&out[29], static_cast<uint32_t>(height));
+    out[33] = kCompressionRle;
+    putBe32(&out[34], static_cast<uint32_t>(dataLength));
+    if (!first.empty()) memcpy(&out[kDataOffset], first.data(), first.size());
+    if (!second.empty()) memcpy(&out[kDataOffset + first.size()], second.data(), second.size());
+    putBe32(&out[4], sumFrom12(out.data(), out.size()));
+    putBe32(&out[8], static_cast<uint32_t>(out.size()));
+    return true;
+}
+
+bool parseObject(const uint8_t* obj, size_t n, Image& out, std::string* err){
+    const char* problem = nullptr;
+    if (n < static_cast<size_t>(kDataOffset) || memcmp(obj, "XTEK", 4) != 0) problem = "not an XTEK object";
+    else if (be32(obj + 4) != sumFrom12(obj, n)) problem = "the XTEK object's sum does not match";
+    else if (be32(obj + 8) != n) problem = "the XTEK object's length does not match";
+    else if (memcmp(obj + 12, kObjectHeader, sizeof(kObjectHeader)) != 0 || obj[33] != kCompressionRle)
+        problem = "the XTEK object is not one run-length coded full-screen record";
+    else if (be32(obj + 34) != n - kDataOffset) problem = "the XTEK record's coded length does not match";
+    if (!problem){
+        out.width = static_cast<int>(be32(obj + 25));
+        out.height = static_cast<int>(be32(obj + 29));
+        if (!runLengthDecode(obj + kDataOffset, n - kDataOffset, out.pixels)) problem = "the XTEK run-length data is broken";
+        else if (out.width <= 0 || out.height <= 0 || out.width > 4096 || out.height > 4096
+                 || out.pixels.size() != static_cast<size_t>(rowBytes(out.width)) * out.height)
+            problem = "the XTEK record's pixels do not fill its size";
+    }
+    if (problem){
+        if (err) *err = problem;
+        return false;
+    }
+    return true;
+}
+
+}  // namespace xte
 
 }  // namespace eptag

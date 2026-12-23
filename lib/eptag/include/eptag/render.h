@@ -17,10 +17,15 @@ namespace eptag {
 // decodeImage() is the default when the library is built with stb.
 using ImageDecoder = std::function<bool(const std::vector<uint8_t>& file, RgbaImage& out)>;
 
+// The tag's colours (a black-and-white tag: both false). A colour the tag
+// lacks draws as its other colour, else black (fitInk); pictures get only the
+// colours the tag has.
 struct RenderOptions {
-    bool         red = true;   // false: red draws as black (a black-and-white tag)
+    bool         red = true;
+    bool         yellow = true;
     ImageDecoder decode;       // empty: decodeImage() if available, else images are skipped
 };
+RenderOptions renderOptionsFor(const Profile& profile);
 
 struct TextStyle {
     FontFace face = FontFace::Sans;
@@ -42,17 +47,20 @@ struct ImageStyle {
     bool     invert = false;
     int      brightness = 0;
     int      contrast = 0;
+    bool     yellow = true;
 };
 
 class Canvas {
 public:
-    Canvas(int width, int height, Ink background = Ink::White, bool red = true);
-    // The profile's drawing size, red when the tag has it
+    // All four colours by default; a black-and-white tag needs both flags false
+    Canvas(int width, int height, Ink background = Ink::White, bool red = true, bool yellow = true);
+    // The profile's drawing size and colours
     explicit Canvas(const Profile& profile, Ink background = Ink::White);
 
     int           width() const { return b_.width(); }
     int           height() const { return b_.height(); }
     bool          red() const { return red_; }
+    bool          yellow() const { return yellow_; }
     const Bitmap& bitmap() const { return b_; }
     Bitmap&       bitmap() { return b_; }
 
@@ -83,9 +91,11 @@ public:
 
 private:
     void set(int x, int y, Paint p);
+    Ink  paintInk(Paint p) const;   // the ink this canvas draws for a paint (not None)
 
     Bitmap b_;
     bool   red_ = true;
+    bool   yellow_ = true;
 };
 
 Bitmap render(const Design& d, const Values& values = Values(), const RenderOptions& options = RenderOptions());

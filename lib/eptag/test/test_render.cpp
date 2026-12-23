@@ -80,7 +80,7 @@ TEST(ellipse_and_line_rules){
     p.line(2, 2, 2, 2, Paint::Red, 1);
     CHECK_EQ_INT(count(p.bitmap(), Ink::Red), 1);
     // Red on a black-and-white canvas is black
-    Canvas bw(5, 5, Ink::White, false);
+    Canvas bw(5, 5, Ink::White, false, false);
     bw.line(0, 0, 4, 0, Paint::Red, 1);
     CHECK_EQ_INT(count(bw.bitmap(), Ink::Red), 0);
     CHECK_EQ_INT(count(bw.bitmap(), Ink::Black), 5);

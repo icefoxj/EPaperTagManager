@@ -39,11 +39,6 @@ public static class ImageEncoder
     /// <summary>Encodes a scan canvas with the profile's options.</summary>
     public static byte[] Encode(RgbaImage scan, TagProfile profile)
     {
-        if (profile.Colors == ColorMode.BlackWhiteRedYellow)
-        {
-            throw new NotSupportedException("Four-colour (BWRY) tags use another format, which is not supported.");
-        }
-
         if (scan.Width != profile.ScanWidth || scan.Height != profile.ScanHeight)
         {
             throw new ArgumentException(
@@ -51,12 +46,33 @@ public static class ImageEncoder
                 nameof(scan));
         }
 
+        // The Poshiji tags take their four colours in an XTEK object.
+        if (profile.Format == PayloadFormat.Xtek)
+        {
+            return XteEncoder.Encode(scan);
+        }
+
+        if (profile.Colors == ColorMode.BlackWhiteRedYellow)
+        {
+            throw new NotSupportedException("Four-colour (BWRY) PickSmart tags use another format, which is not supported.");
+        }
+
         return Encode(scan, profile.HasSecondColor, profile.Format);
     }
 
-    /// <summary>The whole path from a drawing of inks: rotate, mirror, pack.</summary>
-    public static byte[] EncodeDrawing(TagBitmap drawing, TagProfile profile) =>
-        Encode(ToScanCanvas(drawing.ToRgba(), profile), profile);
+    /// <summary>
+    /// The whole path from a drawing of inks: rotate, mirror, pack. A PickSmart tag has one colour plane, which a
+    /// black-white-yellow tag shows in yellow: its yellow pixels go into that plane.
+    /// </summary>
+    public static byte[] EncodeDrawing(TagBitmap drawing, TagProfile profile)
+    {
+        if (profile.Protocol == TagProtocol.PickSmart && profile.Colors == ColorMode.BlackWhiteYellow)
+        {
+            drawing = drawing.Replaced(Ink.Yellow, Ink.Red);
+        }
+
+        return Encode(ToScanCanvas(drawing.ToRgba(), profile), profile);
+    }
 
     /// <summary>
     /// Encodes a canvas exactly like atc1441's <c>getPixelData</c>, with two deliberate differences in the lines

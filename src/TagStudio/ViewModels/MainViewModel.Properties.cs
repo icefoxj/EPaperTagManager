@@ -91,7 +91,8 @@ public sealed partial class MainViewModel
                     (i, v) => ((ImageElement)i).Fit = Enum.Parse<ImageFit>(v, true), "contain: whole picture · cover: fill the box · stretch: both sides");
                 BoolRow("dither", "DITHER", i => ((ImageElement)i).Dither, (i, v) => ((ImageElement)i).Dither = v, "Floyd-Steinberg on the greys");
                 IntRow("threshold", "THRESHOLD", i => ((ImageElement)i).Threshold, (i, v) => ((ImageElement)i).Threshold = Math.Clamp(v, 0, 255), "luminance above it is white (128)");
-                BoolRow("red", "RED", i => ((ImageElement)i).Red, (i, v) => ((ImageElement)i).Red = v, "red parts (R > 170, G < 170) stay red on a red tag");
+                BoolRow("red", "RED", i => ((ImageElement)i).Red, (i, v) => ((ImageElement)i).Red = v, "red parts (R > 170, G < 170) stay red on a tag with red");
+                BoolRow("yellow", "YELLOW", i => ((ImageElement)i).Yellow, (i, v) => ((ImageElement)i).Yellow = v, "yellow parts (R > 170, G > 170, B < 128) stay yellow on a tag with yellow");
                 BoolRow("invert", "INVERT", i => ((ImageElement)i).Invert, (i, v) => ((ImageElement)i).Invert = v);
                 IntRow("brightness", "BRIGHTNESS", i => ((ImageElement)i).Brightness, (i, v) => ((ImageElement)i).Brightness = Math.Clamp(v, -100, 100), "−100 … 100");
                 IntRow("contrast", "CONTRAST", i => ((ImageElement)i).Contrast, (i, v) => ((ImageElement)i).Contrast = Math.Clamp(v, -100, 100), "−100 … 100");
@@ -300,6 +301,7 @@ public sealed partial class MainViewModel
         "white" => Paint.White,
         "black" => Paint.Black,
         "red" => Paint.Red,
+        "yellow" => Paint.Yellow,
         _ => Paint.None,
     };
 

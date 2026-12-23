@@ -26,7 +26,7 @@ CORE=(src/advert.cpp src/base64.cpp src/client.cpp src/design.cpp src/encode.cpp
 PORTABLE_BLE=(linux/att.cpp linux/att_sim.cpp linux/mgmt.cpp)
 LINUX_BLE=(linux/ble_linux.cpp)
 TESTS=(test/tests.cpp test/test_ble.cpp test/test_codec.cpp test/test_fixtures.cpp test/test_registry.cpp
-       test/test_render.cpp test/test_upload.cpp)
+       test/test_render.cpp test/test_upload.cpp test/test_xte.cpp test/test_yellow.cpp)
 TOOL=(tools/cli.cpp)
 
 # Compiles each source to build/<target>/<name>.o when the source or any

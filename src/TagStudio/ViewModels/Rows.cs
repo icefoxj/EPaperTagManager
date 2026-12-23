@@ -187,8 +187,8 @@ public sealed class FoundRow(FoundTag tag, string profile, bool known)
     public string Name => Tag.Name ?? "(no name)";
     public string Address => EPaperTags.Core.Advertising.TagAddress.Format(Tag.Address);
     public string Rssi => $"{Tag.Rssi} dBm";
-    public string Battery => Tag.Advertisement is { } a ? $"{a.BatteryVolts:0.0} V" : "—";
-    public string Type => Tag.Advertisement is { } a ? $"{a.TypeCode:X4}" : "—";
+    public string Battery => Tag.BatteryText;
+    public string Type => Tag.TypeText;
     public string Profile { get; } = profile;
     public bool Known { get; } = known;
     public string KnownText => Known ? "IN LIST" : "NEW";
@@ -205,12 +205,14 @@ public sealed record LogLine(DateTime Time, string Kind, string Text)
 
 public sealed class Choices
 {
-    public static readonly string[] Paints = ["black", "white", "red", "none"];
-    public static readonly string[] Inks = ["black", "white", "red"];
+    public static readonly string[] Paints = ["black", "white", "red", "yellow", "none"];
+    public static readonly string[] Inks = ["black", "white", "red", "yellow"];
     public static readonly string[] Fonts = ["sans", "tech", "mech"];
     public static readonly string[] Aligns = ["left", "center", "right"];
     public static readonly string[] VAligns = ["top", "middle", "bottom"];
     public static readonly string[] Fits = ["contain", "cover", "stretch"];
     public static readonly string[] Mirrors = ["auto", "on", "off"];
-    public static readonly ObservableCollection<string> Types = new(ProfileCatalog.PickerTypes.Select(t => t.ToString("X4")));
+    /// <summary>The PickSmart type codes, then the Poshiji models.</summary>
+    public static readonly ObservableCollection<string> Types = new(
+        ProfileCatalog.PickerTypes.Select(t => t.ToString("X4")).Concat(XteCatalog.Models.Select(m => m.Name)));
 }

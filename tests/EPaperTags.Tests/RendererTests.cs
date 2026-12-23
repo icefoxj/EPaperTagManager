@@ -418,7 +418,7 @@ public class DesignTests
     {
         var d = Sample();
 
-        var b = DesignRenderer.Render(d, null, new RenderOptions { Red = false });
+        var b = DesignRenderer.Render(d, null, new RenderOptions { Red = false, Yellow = false });
 
         Assert.Equal(0, b.Count(Ink.Red));
         Assert.Equal(Ink.Black, b[100, 10]);

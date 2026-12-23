@@ -53,7 +53,7 @@ std::string kbText(long long bytes){
 }
 
 eptag::Ink inkOfValue(int v){
-    return v == 1 ? eptag::Ink::White : v == 3 ? eptag::Ink::Red : eptag::Ink::Black;
+    return v == 1 ? eptag::Ink::White : v == 3 ? eptag::Ink::Red : v == 4 ? eptag::Ink::Yellow : eptag::Ink::Black;
 }
 
 int clampInt(int v, int lo, int hi){
@@ -199,6 +199,7 @@ const char* fieldLabel(Field f){
         case Field::Dither: return "DITHER";
         case Field::Threshold: return "THRESHOLD";
         case Field::Red: return "RED";
+        case Field::Yellow: return "YELLOW";
         case Field::Invert: return "INVERT";
         case Field::Brightness: return "BRIGHTNESS";
         case Field::Contrast: return "CONTRAST";
@@ -238,6 +239,7 @@ FieldKind fieldKind(Field f){
         case Field::ImgFit:
         case Field::Dither:
         case Field::Red:
+        case Field::Yellow:
         case Field::Invert: return FieldKind::Choice;
         default: return FieldKind::Int;
     }
@@ -259,7 +261,7 @@ std::vector<Field> fieldsFor(const Element* e){
         case ElementType::Bar:
             return {F::Value, F::Max, F::Fill, F::Stroke, F::StrokeWidth, F::X, F::Y, F::W, F::H, F::Id, F::ShowIf};
         case ElementType::Image:
-            return {F::ImgFit, F::Dither, F::Threshold, F::Red, F::Invert, F::Brightness, F::Contrast, F::X, F::Y, F::W,
+            return {F::ImgFit, F::Dither, F::Threshold, F::Red, F::Yellow, F::Invert, F::Brightness, F::Contrast, F::X, F::Y, F::W,
                     F::H, F::Id, F::ShowIf};
         case ElementType::Bitmap: return {F::X, F::Y, F::Id, F::ShowIf};
         default: return {F::Id, F::ShowIf};
@@ -455,8 +457,8 @@ void App::rebuildTagRows(){
             if (upper(f.name) == upper(r.name) || byAddress){
                 r.seen = true;
                 r.rssi = f.rssi;
-                r.hasBattery = f.hasAdvert && f.advert.batteryVolts > 0;
-                r.batteryVolts = f.advert.batteryVolts;
+                if (f.hasXte) r.battery = fmt("%d%%", f.xte.batteryPercent);
+                else if (f.hasAdvert && f.advert.batteryVolts > 0) r.battery = fmt("%.1fV", f.advert.batteryVolts);
             }
         }
         const std::string key = upper(r.name);
@@ -769,11 +771,11 @@ void App::acceptEntry(){
             const SetupRow r = static_cast<SetupRow>(entry.index);
             if (r == SetupRow::Description) setupTag.description = text;
             else if (r == SetupRow::Type){
-                uint16_t code = 0;
+                eptag::TagType type;
                 if (text.empty()) setupTag.type.clear();
-                else if (eptag::parseTypeCode(text, code)) setupTag.type = fmt("%04X", code);
+                else if (eptag::parseTagType(text, type)) setupTag.type = type.text();
                 else {
-                    showToast("NOT A TYPE CODE (E.G. 0033)", true);
+                    showToast("NOT A TYPE (E.G. 0033 OR PSJ-213)", true);
                     return;
                 }
             } else if (r == SetupRow::Shift){
@@ -885,7 +887,7 @@ const eptag::Bitmap& App::view(){
     if (viewDirty_ || view_.width() != design.width || view_.height() != design.height){
         eptag::RenderOptions ro;
         eptag::Profile p;
-        ro.red = !currentProfile(p) || p.hasSecondColor();
+        if (currentProfile(p)) ro = eptag::renderOptionsFor(p);   // else all four colours
         ro.decode = decodeCache_.decoder();
         view_ = eptag::render(design, eptag::Values(), ro);
         viewDirty_ = false;
@@ -1192,6 +1194,7 @@ std::string App::fieldValue(Field f) const {
         case Field::Dither: return onOff(e->dither);
         case Field::Threshold: return fmt("%d", e->threshold);
         case Field::Red: return onOff(e->red);
+        case Field::Yellow: return onOff(e->yellow);
         case Field::Invert: return onOff(e->invert);
         case Field::Brightness: return fmt("%d", e->brightness);
         case Field::Contrast: return fmt("%d", e->contrast);
@@ -1215,7 +1218,7 @@ void App::adjustField(Field f, int dir){
     if (!e){
         if (f == Field::Background){
             pushUndo(kUndoField + static_cast<int>(f));
-            cycle(design.background, std::vector<Paint>{Paint::White, Paint::Black, Paint::Red}, dir);
+            cycle(design.background, std::vector<Paint>{Paint::White, Paint::Black, Paint::Red, Paint::Yellow}, dir);
             changed();
         }
         return;
@@ -1224,8 +1227,8 @@ void App::adjustField(Field f, int dir){
         showToast("LOCKED IN TAG STUDIO", true);
         return;
     }
-    const std::vector<Paint> paints = {Paint::White, Paint::Black, Paint::Red, Paint::None};
-    const std::vector<Paint> inks = {Paint::White, Paint::Black, Paint::Red};
+    const std::vector<Paint> paints = {Paint::White, Paint::Black, Paint::Red, Paint::Yellow, Paint::None};
+    const std::vector<Paint> inks = {Paint::White, Paint::Black, Paint::Red, Paint::Yellow};
     pushUndo(kUndoField + static_cast<int>(f));
     switch (f){
         case Field::Font:
@@ -1256,6 +1259,7 @@ void App::adjustField(Field f, int dir){
         case Field::Dither: e->dither = !e->dither; break;
         case Field::Threshold: e->threshold = clampInt(e->threshold + dir * (step == 1 ? 4 : 32), 0, 255); break;
         case Field::Red: e->red = !e->red; break;
+        case Field::Yellow: e->yellow = !e->yellow; break;
         case Field::Invert: e->invert = !e->invert; break;
         case Field::Brightness: e->brightness = clampInt(e->brightness + dir * (step == 1 ? 5 : 25), -100, 100); break;
         case Field::Contrast: e->contrast = clampInt(e->contrast + dir * (step == 1 ? 5 : 25), -100, 100); break;
@@ -1694,6 +1698,7 @@ void App::keyPaint(const KeyEvent& k){
         case '1': ink = 2; break;
         case '2': ink = 1; break;
         case '3': ink = 3; break;
+        case '4': ink = 4; break;
         case '0':
         case 'E': ink = 0; break;
         case 'B': {
@@ -1948,8 +1953,16 @@ void App::openSetup(){
     const TagRow& r = tagRows[tagSel];
     const eptag::TagEntry* t = registry_.find(r.name);
     setupTag = t ? *t : eptag::TagEntry();
-    if (!t) setupTag.name = r.name;
-    setupModified = false;
+    if (!t){
+        // A tag only the scan knows: its name, and the type it advertises
+        setupTag.name = r.name;
+        for (const eptag::FoundTag& f : found_){
+            eptag::TagType type;
+            if (upper(f.name) == upper(r.name) && f.advertisedType(type)) setupTag.type = type.text();
+        }
+    }
+    // A tag the list does not have yet, with the type it advertises: ESC adds it to the list
+    setupModified = !t && !setupTag.type.empty();
     setupSel = 0;
     screen = Screen::Setup;
 }
@@ -1973,6 +1986,7 @@ void App::setupAdjust(int dir){
                 const std::string code = fmt("%04X", c.deviceId);
                 if (std::find(types.begin(), types.end(), code) == types.end()) types.push_back(code);
             }
+            for (const eptag::XteModel& m : eptag::xteCatalog()) types.push_back(m.name);
             std::string cur = upper(setupTag.type);
             if (std::find(types.begin(), types.end(), cur) == types.end()) types.insert(types.begin(), cur.empty() ? "0033" : cur);
             cycle(cur, types, dir);
@@ -2016,7 +2030,7 @@ void App::keySetup(const KeyEvent& k){
                 case SetupRow::Description:
                     beginEntry(EntryFor::Setup, setupSel, "DESCRIPTION", setupTag.description, false);
                     break;
-                case SetupRow::Type: beginEntry(EntryFor::Setup, setupSel, "TYPE (HEX)", setupTag.type, false); break;
+                case SetupRow::Type: beginEntry(EntryFor::Setup, setupSel, "TYPE (0033, PSJ-213)", setupTag.type, false); break;
                 case SetupRow::Shift:
                     beginEntry(EntryFor::Setup, setupSel, "SHIFT ROWS", fmt("%d", setupTag.shift), true);
                     break;

@@ -99,7 +99,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                 <c:MechText Text="// TAG STUDIO" Cap="14" Weight="2.2" Foreground="{StaticResource WhiteBrush}" VerticalAlignment="Center" />
                 <c:SpeedDashes Count="5" DashBrush="{StaticResource LineBrush}" Margin="14,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Text="e-paper tags over Bluetooth · black, white and red" Foreground="{StaticResource DimBrush}" FontSize="11.5"
+                <TextBlock Text="e-paper tags over Bluetooth · black, white, red and yellow" Foreground="{StaticResource DimBrush}" FontSize="11.5"
                            VerticalAlignment="Center" Margin="14,1,0,0" />
             </StackPanel>
             <c:HazardBar Grid.Column="2" Height="8" Stripe="#2A2F35" Pitch="14" VerticalAlignment="Center" Margin="22,0" />
@@ -148,7 +148,7 @@
                     <Button Content="SAVE" Command="{Binding SaveCommand}" Style="{StaticResource BarButton}" Width="66" ToolTip="Save the design (Ctrl+S)" />
                     <Button Content="SAVE AS" Command="{Binding SaveAsCommand}" Style="{StaticResource BarButton}" Width="80" ToolTip="Save the design in another file (Ctrl+Shift+S)" />
                     <Button Content="IMPORT IMAGE" Command="{Binding ImportImageCommand}" Style="{StaticResource BarButton}" Width="112"
-                            ToolTip="Add a picture (PNG, JPEG, BMP, GIF, TIFF) over the whole drawing; it is turned into black, white and red when drawn" />
+                            ToolTip="Add a picture (PNG, JPEG, BMP, GIF, TIFF) over the whole drawing; it is turned into the tag's colours when drawn" />
                     <Button Content="EXPORT PNG" Command="{Binding ExportPngCommand}" Style="{StaticResource BarButton}" Width="98"
                             ToolTip="Save the drawing as the tag will show it (a PNG of white, black and red pixels)" />
                     <Rectangle Width="1" Height="22" Fill="{StaticResource LineBrush}" Margin="6,0,12,0" />
@@ -160,7 +160,7 @@
                     <ComboBox ItemsSource="{Binding TagChoices}" SelectedItem="{Binding SelectedTag}" DisplayMemberPath="Display" Width="320" Margin="0,0,6,0"
                               ToolTip="{Binding ProfileText}" />
                     <Button Content="SCAN  F5" Command="{Binding ScanCommand}" Style="{StaticResource BarButton}" Width="84"
-                            ToolTip="Listen for tags for 10 s (their names start with NEMR)" />
+                            ToolTip="Listen for tags for 10 s (Gicisky names start with NEMR; Poshiji names are twelve hexadecimal digits)" />
                     <Button Content="CANCEL" Command="{Binding CancelCommand}" Style="{StaticResource BarButton}" Width="74" Foreground="{StaticResource WarnBrush}"
                             Visibility="{Binding Busy, Converter={StaticResource BoolVis}}" />
                     <Button Content="{Binding SendLabel}" Command="{Binding SendCommand}" Style="{StaticResource Primary}" Width="128"
@@ -218,11 +218,14 @@
                     <ToggleButton Style="{StaticResource Tool}" Content="IMAGE  I" IsChecked="{Binding ToolImage}" ToolTip="A picture in a box (I)" />
 
                     <c:MechText Text="INK" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" HorizontalAlignment="Left" />
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton Style="{StaticResource Ink}" Background="#16181B" IsChecked="{Binding InkBlack}" Margin="0,0,3,0" ToolTip="Black (1)" />
-                        <ToggleButton Style="{StaticResource Ink}" Background="#F4F1E8" IsChecked="{Binding InkWhite}" Margin="0,0,3,0" ToolTip="White (2)" />
-                        <ToggleButton Style="{StaticResource Ink}" Background="#C8102E" IsChecked="{Binding InkRed}" ToolTip="Red (3); drawn black on a tag without red" />
-                    </StackPanel>
+                    <UniformGrid Columns="2" HorizontalAlignment="Left">
+                        <ToggleButton Style="{StaticResource Ink}" Background="#16181B" IsChecked="{Binding InkBlack}" Margin="0,0,3,4" ToolTip="Black (1)" />
+                        <ToggleButton Style="{StaticResource Ink}" Background="#F4F1E8" IsChecked="{Binding InkWhite}" Margin="0,0,0,4" ToolTip="White (2)" />
+                        <ToggleButton Style="{StaticResource Ink}" Background="#C8102E" IsChecked="{Binding InkRed}" Margin="0,0,3,0"
+                                      ToolTip="Red (3); drawn yellow on a tag with yellow but no red, black on a black-and-white tag" />
+                        <ToggleButton Style="{StaticResource Ink}" Background="#E3B505" IsChecked="{Binding InkYellow}"
+                                      ToolTip="Yellow (4); drawn red on a tag without yellow, black on a black-and-white tag" />
+                    </UniformGrid>
                     <c:MechText Text="PEN SIZE" Style="{StaticResource FieldLabel}" Margin="0,10,0,6" HorizontalAlignment="Left" />
                     <ComboBox ItemsSource="{Binding Source={x:Static vm:MainViewModel.PenSizes}}" SelectedItem="{Binding PenSize}"
                               ToolTip="Pen and eraser size in pixels" />
@@ -397,7 +400,7 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <TextBlock Text="No tags heard yet: press SCAN (F5). The tags' names start with NEMR; bring them within a few metres of the PC."
+                                <TextBlock Text="No tags heard yet: press SCAN (F5). Gicisky tags' names start with NEMR, Poshiji tags' are twelve hexadecimal digits; bring them within a few metres of the PC."
                                            HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="420">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Para}">
@@ -426,7 +429,7 @@
                         <StackPanel Grid.Column="1" Margin="12,0,0,0">
                             <TextBlock Text="{Binding TestPatternText}" Style="{StaticResource Para}" Foreground="{StaticResource WhiteBrush}" />
                             <TextBlock Style="{StaticResource Para}"
-                                       Text="On the tag, TOP must be at the top left, the arrow must point up and the red block must be at the bottom right. Turned or mirrored: set INVERT or MIRROR for the tag in the list. Cut at the bottom: set SHIFT." />
+                                       Text="On the tag, TOP must be at the top left, the arrow must point up and the red block must be at the bottom right (on a tag with yellow, a yellow block is left of it). Turned or mirrored: set INVERT or MIRROR for the tag in the list. Cut at the bottom: set SHIFT." />
                             <Button Content="SEND TEST PATTERN" Command="{Binding SendTestPatternCommand}" Style="{StaticResource BarButton}" Margin="0,8,0,0"
                                     HorizontalAlignment="Left" Width="170" />
                         </StackPanel>
@@ -498,7 +501,7 @@
                                   ToolTip="The whole protocol runs against a tag simulated in the app; see the packets in LOG" />
                         <CheckBox IsChecked="{Binding LogPackets}" Content="log every protocol packet (LOG)" Margin="0,8,0,0" />
                         <TextBlock Style="{StaticResource Para}" Margin="0,10,0,0"
-                                   Text="A send scans for the tag, connects, uploads the image in 240-byte parts and closes the link; the tag refreshes after the link closes (a black, white and red screen flickers for 15 to 30 s)." />
+                                   Text="A send scans for the tag, connects, uploads the image and closes the link: 240-byte parts to a Gicisky tag, which refreshes after the link closes (its screen flickers for 15 to 30 s); blocks of up to 1211 bytes to a Poshiji tag, which refreshes once the upload has ended." />
                     </StackPanel>
                 </c:MechPanel>
             </StackPanel>

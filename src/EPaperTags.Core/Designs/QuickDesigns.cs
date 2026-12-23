@@ -9,7 +9,10 @@ namespace EPaperTags.Core.Designs;
 /// </summary>
 public static class QuickDesigns
 {
-    /// <summary>Frame, rulers, TOP, an arrow up, a red block and the size: checks rotation and mirroring.</summary>
+    /// <summary>
+    /// Frame, rulers, TOP, an arrow up, a red block (and a yellow one left of it on a tag with yellow) and the size:
+    /// checks rotation, mirroring and the colours.
+    /// </summary>
     public static Design TestPattern(TagProfile profile)
     {
         int w = profile.Width, h = profile.Height, v = profile.VisibleHeight;
@@ -44,6 +47,11 @@ public static class QuickDesigns
         e.Add(Line(cx, 12, cx - 12, 26, 4));
         e.Add(Line(cx, 12, cx + 12, 26, 4));
         e.Add(new RectElement { X = w - 60, Y = v - 40, W = 48, H = 28, Fill = Paint.Red, Stroke = Paint.None });
+        if (profile.HasYellow)
+        {
+            e.Add(new RectElement { X = w - 112, Y = v - 40, W = 48, H = 28, Fill = Paint.Yellow, Stroke = Paint.None });
+        }
+
         e.Add(new TextElement { X = 12, Y = v - 28, W = 120, H = 16, Text = $"{w}×{h}", Font = FontFace.Sans, Size = 14 });
         return d;
     }

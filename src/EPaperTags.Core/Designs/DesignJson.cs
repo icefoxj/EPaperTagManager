@@ -164,11 +164,12 @@ public static class DesignJson
                 Dither = Bool(o, "dither", true),
                 Threshold = Int(o, "threshold", 128),
                 Red = Bool(o, "red", true),
+                Yellow = Bool(o, "yellow", true),
                 Invert = Bool(o, "invert", false),
                 Brightness = Math.Clamp(Int(o, "brightness", 0), -100, 100),
                 Contrast = Math.Clamp(Int(o, "contrast", 0), -100, 100),
             },
-            "bitmap" => new BitmapElement { Data = Base64(o, "data") },
+            "bitmap" => new BitmapElement { Data = Base64(o, "data"), YellowData = Base64(o, "yellow") },
             "bar" => new BarElement
             {
                 Value = ValueText(o, "value", "0"),
@@ -200,6 +201,14 @@ public static class DesignJson
                 var data = new byte[need];
                 Array.Copy(bmp.Data, data, Math.Min(need, bmp.Data.Length));
                 bmp.Data = data;
+            }
+
+            int needYellow = bmp.YellowStride * Math.Max(0, bmp.H);
+            if (bmp.YellowData.Length > 0 && bmp.YellowData.Length != needYellow)
+            {
+                var yellow = new byte[needYellow];
+                Array.Copy(bmp.YellowData, yellow, Math.Min(needYellow, bmp.YellowData.Length));
+                bmp.YellowData = yellow;
             }
         }
 
@@ -256,6 +265,7 @@ public static class DesignJson
         "white" => Paint.White,
         "black" => Paint.Black,
         "red" => Paint.Red,
+        "yellow" => Paint.Yellow,
         "none" => Paint.None,
         _ => def,
     };
@@ -392,6 +402,7 @@ public static class DesignJson
                 w.WriteBoolean("dither", im.Dither);
                 w.WriteNumber("threshold", im.Threshold);
                 w.WriteBoolean("red", im.Red);
+                w.WriteBoolean("yellow", im.Yellow);
                 w.WriteBoolean("invert", im.Invert);
                 w.WriteNumber("brightness", im.Brightness);
                 w.WriteNumber("contrast", im.Contrast);
@@ -399,6 +410,11 @@ public static class DesignJson
                 break;
             case BitmapElement bm:
                 w.WriteString("data", Convert.ToBase64String(bm.Data));
+                if (bm.HasYellow)
+                {
+                    w.WriteString("yellow", Convert.ToBase64String(bm.YellowData));
+                }
+
                 break;
             case BarElement bar:
                 w.WriteString("value", bar.Value);
@@ -417,6 +433,7 @@ public static class DesignJson
         Paint.White => "white",
         Paint.Black => "black",
         Paint.Red => "red",
+        Paint.Yellow => "yellow",
         _ => "none",
     };
 }

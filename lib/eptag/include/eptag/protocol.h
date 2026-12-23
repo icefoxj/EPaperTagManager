@@ -1,14 +1,17 @@
 #pragma once
 
-// The upload conversation with a tag (docs/design.md §3): 01 -> 02 size -> 03
-// -> the parts the tag asks for -> 05 08. Blocking, over a Transport; run it
-// in a thread of its own in an interactive program.
+// The upload conversation with a tag (docs/design.md §3): PickSmart, 01 -> 02
+// size -> 03 -> the parts the tag asks for -> 05 08; Poshiji (XTE, §3.2), the
+// start command -> the object's blocks -> the end command. Blocking, over a
+// Transport; run it in a thread of its own in an interactive program.
 
 #include <stdint.h>
 
 #include <functional>
 #include <string>
 #include <vector>
+
+#include "profile.h"
 
 namespace eptag {
 
@@ -32,9 +35,12 @@ struct Reply {
 };
 Reply parseReply(const uint8_t* data, size_t n);
 
-// The link to one tag: the command characteristic (FEF1, with notifications)
-// and the image characteristic (FEF2). Implementations: the Linux ATT client,
-// the simulated tag, and any other BLE stack (an ESP32's NimBLE, for one).
+// The link to one tag. PickSmart: the command characteristic (FEF1, with
+// notifications) and the image characteristic (FEF2). Poshiji (XTE): every
+// frame goes through writeCommand to the write characteristic (...0001,
+// without response), the replies come from the notify characteristic
+// (...0002). Implementations: the Linux ATT client, the simulated tags, and
+// any other BLE stack (an ESP32's NimBLE, for one).
 class Transport {
 public:
     virtual ~Transport() {}
@@ -84,5 +90,62 @@ using LogFn = std::function<void(const std::string&)>;
 UploadResult upload(Transport& transport, const std::vector<uint8_t>& payload,
                     const UploadOptions& options = UploadOptions(), const ProgressFn& progress = ProgressFn(),
                     const LogFn& log = LogFn());
+
+// ---------------------------------------------------------------- Poshiji (XTE)
+// hass-ble-esl's xte/wire.py, const.py and writer.py (docs/design.md §3.2)
+namespace xte {
+
+// The 128-bit UUIDs in the order they travel (little-endian)
+extern const uint8_t kServiceUuid[16];   // 00002760-08c2-11e1-9073-0e8ac72e1001
+extern const uint8_t kWriteUuid[16];     // ...0001: commands and blocks, written without response
+extern const uint8_t kNotifyUuid[16];    // ...0002: the replies
+constexpr int     kBlockDataSize = 1211;  // a 1220-byte block less its 9-byte header
+constexpr int     kMaxCommandPayload = 249;
+constexpr uint8_t kCommandStart = 0x01, kCommandEnd = 0x04;
+
+uint8_t checksum(const uint8_t* d, size_t n);   // the low byte of the sum
+// XTE 01, the frame length (one byte), the payload's checksum, the payload
+std::vector<uint8_t> command(const std::vector<uint8_t>& payload);
+std::vector<uint8_t> start(uint32_t objectLength);   // 01 + the length (uint32 BE)
+std::vector<uint8_t> end();                          // 04 00
+int blockCount(size_t objectLength);
+// XTE 02, the frame length (uint16 BE), the checksum, then the block count,
+// its number and up to 1211 bytes of the object; empty when it needs more
+// than 255 blocks
+std::vector<std::vector<uint8_t>> blocks(const std::vector<uint8_t>& obj);
+// A reply as the tag sends it: XTE 04, length, checksum, body
+std::vector<uint8_t> reply(const std::vector<uint8_t>& body);
+// 1 and the body for an XTE 04 reply, 0 for any other notification (ignored),
+// -1 for a malformed reply (err says why)
+int replyBody(const uint8_t* frame, size_t n, std::vector<uint8_t>& body, std::string* err);
+extern const std::vector<uint8_t> kStartReply;   // 01 ff bd
+extern const std::vector<uint8_t> kEndReply;     // 04 ff
+
+struct UploadOptions {
+    int notifySettleMs = 500;   // some adapters drop a write right after the CCCD write
+    int replyTimeoutMs = 5000;  // each command's reply
+    int maxChunk = 244;         // the longest write; the link may lower it
+    int minChunk = 20;          // a link that writes less is refused
+    int chunkGapMs = 0;         // between the writes of one frame
+    // Smaller writes, 30 ms apart: hass-ble-esl's settings after a failed attempt
+    static UploadOptions slow(){
+        UploadOptions o;
+        o.maxChunk = 182;
+        o.chunkGapMs = 30;
+        return o;
+    }
+};
+
+// The start command (answered 01 ff bd), the blocks (not answered), the end
+// command (answered 04 ff once the tag has the picture)
+UploadResult upload(Transport& transport, const std::vector<uint8_t>& object, const UploadOptions& options = UploadOptions(),
+                    const ProgressFn& progress = ProgressFn(), const LogFn& log = LogFn());
+
+}  // namespace xte
+
+// The upload for the profile's protocol
+UploadResult uploadFor(Protocol protocol, Transport& transport, const std::vector<uint8_t>& payload,
+                       const UploadOptions& pickSmart = UploadOptions(), const xte::UploadOptions& poshiji = xte::UploadOptions(),
+                       const ProgressFn& progress = ProgressFn(), const LogFn& log = LogFn());
 
 }  // namespace eptag

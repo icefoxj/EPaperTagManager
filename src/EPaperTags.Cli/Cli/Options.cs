@@ -136,10 +136,11 @@ public static class CommandLine
         return o;
     }
 
-    /// <summary>Accepts "0033", "0x0033" or "33" (always hexadecimal).</summary>
-    public static ushort ParseType(string text) =>
-        ProfileCatalog.ParseType(text)
-        ?? throw new OptionsException($"Not a type: \"{text}\". Write it in hexadecimal, for example 0033 or 410B.");
+    /// <summary>Accepts "0033", "0x0033" or "33" (a PickSmart code, always hexadecimal) or "PSJ-213" (a Poshiji model).</summary>
+    public static TagType ParseType(string text) =>
+        TagType.Parse(text)
+        ?? throw new OptionsException(
+            $"Not a type: \"{text}\". Write a PickSmart code in hexadecimal (0033, 410B) or a Poshiji model (PSJ-213).");
 
     /// <summary>Accepts "128x296" (also with X or ×).</summary>
     public static (int Width, int Height) ParseSize(string text) =>
@@ -151,6 +152,11 @@ public static class CommandLine
         if (o.Command != "send")
         {
             return;
+        }
+
+        if (o.Type is not null)
+        {
+            ParseType(o.Type);
         }
 
         switch (o.Source)
@@ -209,7 +215,8 @@ public static class CommandLine
     }
 
     public const string Help = """
-        eptag (ET-01): puts designs, pictures and text on Gicisky / PICKSMART e-paper tags over Bluetooth LE
+        eptag (ET-01): puts designs, pictures and text on Gicisky / PICKSMART and Poshiji (PSJ) e-paper tags over
+        Bluetooth LE
 
         Commands:
           list                              scan and show name, address, RSSI, battery and type
@@ -222,12 +229,13 @@ public static class CommandLine
           help                              this help
 
         Choosing the tag:
-          --tag NEMR92943940                by the name it advertises
+          --tag NEMR92943940                by the name it advertises (a Poshiji tag: 37391610591C)
           --address FF:FF:92:94:39:40       by address
           --seconds N                       longest Bluetooth scan (default 8)
 
         Profile and image (override the tag list, %APPDATA%\EPaperTags\tags.json):
-          --type 0033                       the tag's type in hexadecimal (when the advertisement lacks it)
+          --type 0033 | PSJ-213             the tag's type: a PickSmart code in hexadecimal or a Poshiji model
+                                            (when the tag list and the advertisement lack it)
           --resolution 128x296              the scan canvas (width x height, as in atc1441's uploader)
           --mirror auto|on|off              overrides the profile's mirror
           --invert                          turns the image 180°
@@ -243,6 +251,7 @@ public static class CommandLine
           eptag list
           eptag test --tag NEMR92943940 --preview test.png
           eptag text --tag NEMR92129491 --text "Hello|!SALE"
+          eptag test --tag 37391610591C               a Poshiji PSJ-213
           eptag send --tag NEMR92943940 --design status.eptag --set percent=47 --set state=PRINTING
           eptag image photo.jpg --tag NEMR92943940 --dither
 

@@ -29,6 +29,22 @@ public enum PayloadFormat
     /// word: the data is not compressed).
     /// </summary>
     Lines,
+
+    /// <summary>
+    /// The Poshiji (XTE) tags: 2 bits per pixel, run-length coded in an <c>XTEK</c> object (docs/design.md §3.2).
+    /// It goes with the XTE upload protocol.
+    /// </summary>
+    Xtek,
+}
+
+/// <summary>The Bluetooth protocol a tag speaks (docs/design.md §3).</summary>
+public enum TagProtocol
+{
+    /// <summary>Gicisky / PICKSMART: service FEF0, commands 01–03, the tag asks for each part.</summary>
+    PickSmart,
+
+    /// <summary>Poshiji (XTE): a 128-bit service, <c>XTE</c> frames, numbered blocks of an <c>XTEK</c> object.</summary>
+    Xte,
 }
 
 /// <summary>Everything needed to draw and encode an image for a tag.</summary>
@@ -55,7 +71,26 @@ public sealed record TagProfile(
     PayloadFormat Format,
     int VisibleHeight)
 {
+    /// <summary>True when the tag shows a colour besides black and white (a second plane in the PickSmart formats).</summary>
     public bool HasSecondColor => Colors != ColorMode.BlackWhite;
+
+    /// <summary>True when the tag shows red.</summary>
+    public bool HasRed => Colors is ColorMode.BlackWhiteRed or ColorMode.BlackWhiteRedYellow;
+
+    /// <summary>True when the tag shows yellow.</summary>
+    public bool HasYellow => Colors is ColorMode.BlackWhiteYellow or ColorMode.BlackWhiteRedYellow;
+
+    /// <summary>The colours in short: BW, BWR, BWY or BWRY.</summary>
+    public string ColorLetters => Colors switch
+    {
+        ColorMode.BlackWhite => "BW",
+        ColorMode.BlackWhiteRed => "BWR",
+        ColorMode.BlackWhiteYellow => "BWY",
+        _ => "BWRY",
+    };
+
+    /// <summary>The upload protocol, which the payload format decides.</summary>
+    public TagProtocol Protocol => Format == PayloadFormat.Xtek ? TagProtocol.Xte : TagProtocol.PickSmart;
 
     /// <summary>True when the rotation swaps width and height.</summary>
     public bool IsSideways => RotationCcw % 180 != 0;
@@ -72,10 +107,16 @@ public sealed record TagProfile(
     /// <summary>Number of planes: 1 in black and white, 2 with the second colour.</summary>
     public int PlaneCount => HasSecondColor ? 2 : 1;
 
-    /// <summary>Total size of the data sent to the tag.</summary>
-    public int PayloadBytes => Format == PayloadFormat.Planes
-        ? PlaneBytes * PlaneCount
-        : 4 + PlaneCount * ScanWidth * (7 + ScanHeight / 8);
+    /// <summary>
+    /// Total size of the data sent to the tag. In the XTEK format, the packed pixels before the run-length coding
+    /// (each row padded to 4 pixels); the object sent is smaller or larger, depending on the picture.
+    /// </summary>
+    public int PayloadBytes => Format switch
+    {
+        PayloadFormat.Planes => PlaneBytes * PlaneCount,
+        PayloadFormat.Xtek => (ScanWidth + 3) / 4 * ScanHeight,
+        _ => 4 + PlaneCount * ScanWidth * (7 + ScanHeight / 8),
+    };
 
     /// <summary>
     /// A copy with another scan canvas size (width × height, like the Width and Height fields of atc1441's

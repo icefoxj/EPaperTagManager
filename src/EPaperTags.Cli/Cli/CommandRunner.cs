@@ -43,20 +43,18 @@ public sealed class CommandRunner(Options options, TextWriter output)
         }
 
         output.WriteLine();
-        output.WriteLine($"{"Name",-14} {"Address",-17} {"RSSI",5} {"Battery",8}  {"Type",-5} Profile");
+        output.WriteLine($"{"Name",-14} {"Address",-17} {"RSSI",5} {"Battery",8}  {"Type",-7} Profile");
         foreach (var tag in tags)
         {
-            var adv = tag.Advertisement;
-            string battery = adv is null ? "—" : $"{adv.BatteryVolts:0.0} V";
-            string type = adv is null ? "—" : $"{adv.TypeCode:X4}";
             output.WriteLine(
-                $"{tag.Name ?? "(no name)",-14} {TagAddress.Format(tag.Address),-17} {tag.Rssi,5} {battery,8}  {type,-5} {DescribeProfile(tag)}");
+                $"{tag.Name ?? "(no name)",-14} {TagAddress.Format(tag.Address),-17} {tag.Rssi,5} {tag.BatteryText,8}  {tag.TypeText,-7} {DescribeProfile(tag)}");
         }
 
-        if (tags.Any(tag => tag.Advertisement is null))
+        if (tags.Any(tag => tag.AdvertisedType is null))
         {
             output.WriteLine();
-            output.WriteLine($"— = the tag did not advertise manufacturer data 0x5053. Give its type with --type or in {TagRegistry.DefaultPath}.");
+            output.WriteLine("— = the tag did not advertise its type (manufacturer data 0x5053 or 0x5258). Give it with --type or in " +
+                             $"{TagRegistry.DefaultPath}.");
         }
 
         return 0;
@@ -67,12 +65,12 @@ public sealed class CommandRunner(Options options, TextWriter output)
         try
         {
             var entry = _registry.Find(tag.Name) ?? _registry.FindByAddress(tag.Address);
-            if (entry?.TypeCode is null && tag.Advertisement is null)
+            if (entry?.ParsedType is null && tag.AdvertisedType is null)
             {
                 return "unknown";
             }
 
-            var (profile, origin) = TagRegistry.ResolveProfile(entry, tag.Advertisement);
+            var (profile, origin) = TagRegistry.ResolveProfile(entry, tag.AdvertisedType);
             return $"{profile.Name} ({origin})";
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
@@ -105,7 +103,7 @@ public sealed class CommandRunner(Options options, TextWriter output)
             // --no-send or --simulate without a tag: the type must come from --type.
             if (options.Type is null)
             {
-                throw new OptionsException("Without a tag, give its type with --type (for example --type 0033).");
+                throw new OptionsException("Without a tag, give its type with --type (for example --type 0033 or --type PSJ-213).");
             }
 
             tag = "(none)";
@@ -126,8 +124,9 @@ public sealed class CommandRunner(Options options, TextWriter output)
 
         if (result.Upload is { } upload)
         {
-            output.WriteLine(
-                $"Sent: {upload.PartCount} parts of up to {upload.PartSize} bytes, {upload.Resends} resends, {upload.Elapsed.TotalSeconds:0.0} s.");
+            output.WriteLine(image.Profile.Protocol == TagProtocol.Xte
+                ? $"Sent: {upload.PartCount} blocks of up to {upload.PartSize} bytes, {upload.Elapsed.TotalSeconds:0.0} s."
+                : $"Sent: {upload.PartCount} parts of up to {upload.PartSize} bytes, {upload.Resends} resends, {upload.Elapsed.TotalSeconds:0.0} s.");
         }
 
         if (options.NoSend)
@@ -140,7 +139,13 @@ public sealed class CommandRunner(Options options, TextWriter output)
         }
         else if (result.Closed == true)
         {
-            output.WriteLine("Link closed. The tag refreshes now (a BWR screen flickers for 15 to 30 s).");
+            output.WriteLine(image.Profile.Protocol == TagProtocol.Xte
+                ? "Link closed. The tag refreshes now."
+                : "Link closed. The tag refreshes now (a BWR screen flickers for 15 to 30 s).");
+        }
+        else if (result.Closed == false && image.Profile.Protocol == TagProtocol.Xte)
+        {
+            output.WriteLine("Note: after 18 s Windows has not closed the link yet. A Poshiji tag refreshes without waiting for it.");
         }
         else if (result.Closed == false)
         {
@@ -184,9 +189,9 @@ public sealed class CommandRunner(Options options, TextWriter output)
             case Source.Text:
                 return p =>
                 {
-                    if (!p.HasSecondColor && options.Input!.Split('|').Any(l => l.StartsWith('!')))
+                    if (!p.HasRed && options.Input!.Split('|').Any(l => l.StartsWith('!')))
                     {
-                        output.WriteLine("Note: this tag has no red; the lines with ! are black.");
+                        output.WriteLine($"Note: this tag has no red; the lines with ! are {(p.HasYellow ? "yellow" : "black")}.");
                     }
 
                     return DesignRenderer.RenderForProfile(QuickDesigns.Text(options.Input!, p), p);
@@ -198,13 +203,21 @@ public sealed class CommandRunner(Options options, TextWriter output)
     }
 
     /// <summary>Lists the sequence written to the simulated tag.</summary>
-    private void PrintSimulation(SimulatedTag tag, byte[] payload)
+    private void PrintSimulation(ITagTransport tag, byte[] payload)
     {
+        // A Poshiji tag gets its frames in pieces: list the frames it rebuilt.
+        var (written, received) = tag switch
+        {
+            SimulatedXteTag xte => (xte.Frames.Select(f => new WrittenPacket("XTE", f)).ToList(), xte.Received),
+            SimulatedTag pickSmart => (pickSmart.Written.ToList(), pickSmart.Received),
+            _ => ([], null),
+        };
+
         if (!options.Verbose)
         {
             output.WriteLine();
             output.WriteLine("Sequence written to the simulated tag:");
-            foreach (var packet in tag.Written)
+            foreach (var packet in written)
             {
                 string bytes = packet.Data.Length <= 12
                     ? Packets.ToHex(packet.Data)
@@ -213,7 +226,7 @@ public sealed class CommandRunner(Options options, TextWriter output)
             }
         }
 
-        bool same = tag.Received is { } received && received.AsSpan().SequenceEqual(payload);
+        bool same = received is not null && received.AsSpan().SequenceEqual(payload);
         output.WriteLine(same
             ? $"The simulated tag received the right {payload.Length} bytes."
             : "Note: the simulated tag received different data from what was sent.");

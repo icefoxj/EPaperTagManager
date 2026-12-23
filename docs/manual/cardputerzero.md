@@ -1,7 +1,8 @@
 # ET-01 manual: E-Paper Tags (CardputerZero)
 
 E-Paper Tags (`et01`) is the M5Stack CardputerZero app of ET-01. From the keyboard it designs pictures for
-Gicisky / PICKSMART e-paper tags in black, white and red, paints them, and sends them over Bluetooth. It opens and
+Bluetooth e-paper tags, Gicisky / PICKSMART (black, white and red) and Poshiji PSJ-213 (black, white, red and
+yellow), paints them, and sends them over Bluetooth. It opens and
 saves the same `.eptag` designs as Tag Studio on Windows (`docs/manual/README.md`). The design format and the rules
 behind it are in `docs/design.md`.
 
@@ -10,6 +11,8 @@ behind it are in `docs/design.md`.
 > tag from the CardputerZero, are not checked yet** (`docs/design.md` §12). The pictures on this page come from the
 > app's preview mode with the simulated tag (the SIMULATED chip at the top right). The signal levels in them are
 > made up by the simulated tag, not measured.
+> Version 0.2.0 (2026-12-23) knows the Poshiji tags and the yellow ink; its self-test has 200 checks, run on the
+> host and under qemu. This version is not installed on the CardputerZero yet, and it has not sent to a Poshiji tag.
 
 ![E-Paper Tags, TAGS screen](../img/et01-tags.png)
 
@@ -17,8 +20,11 @@ behind it are in `docs/design.md`.
 
 - An M5Stack CardputerZero with M5Stack's Debian image and its APPLaunch launcher, on your Wi-Fi network.
 - SSH access to it, to install the package.
-- A tag within a few metres. Its Bluetooth name starts with `NEMR` (for example `NEMR92943940`). Right after a new
-  battery it may advertise as `PICKSMART` for a while.
+- A tag within a few metres:
+  - Gicisky / PICKSMART: its Bluetooth name starts with `NEMR` (for example `NEMR92943940`). Right after a new
+    battery it may advertise as `PICKSMART` for a while.
+  - Poshiji: its name is twelve hexadecimal digits, its address with the bytes reversed (for example `37391610591C`
+    is `1C:59:10:16:39:37`).
 
 ## 2. Install
 
@@ -64,8 +70,10 @@ The first start writes the tag list `~/.config/et01/tags.conf` with the two know
 | Tag B | `NEMR92129491` | `410B` | 2.1", 250 × 128, of which the top 122 rows are seen, black/white/red |
 
 The type comes from this list. The CardputerZero's scan does see the type the tags advertise (`eptag list` shows
-it: tag A `4033`, tag B `410B`), but a send uses the list's. A tag that is not in the list needs its type set in TAG
-SETUP (§7) before it can be sent to. `eptag` and any program built with the `eptag` library share this file.
+it: tag A `4033`, tag B `410B`, a Poshiji PSJ-213 `PSJ-213`), but a send uses the list's. A tag that is not in the
+list needs its type set in TAG SETUP (§7) before it can be sent to. For a tag the scan found, TAG SETUP starts with
+the type it advertises: for a Poshiji tag, R on TAGS, select it, T, then ESC saves it with type `PSJ-213`. `eptag`
+and any program built with the `eptag` library share this file.
 
 The app keeps the open design and the selected tag between runs (§10).
 
@@ -96,8 +104,9 @@ The full key table is in §12.
 
 ## 5. TAGS
 
-The first screen lists the tags in `tags.conf`, with the size, the signal and the battery after a scan, and when each
-was last sent to. The box at the bottom describes the selected tag: its type, rotation, colours and number of parts.
+The first screen lists the tags in `tags.conf`, with the size, the signal and the battery after a scan (volts for a
+PickSmart tag, percent for a Poshiji tag), and when each was last sent to. Tags the scan heard that are not in
+`tags.conf` follow, marked "not in tags.conf: T sets its type". The box at the bottom describes the selected tag: its type, rotation, colours and number of parts.
 
 - **R** scans for 10 s and adds the levels it hears.
 - **Enter** opens the design editor.
@@ -139,7 +148,11 @@ The fields are those of Tag Studio:
   line spacing.
 - **Rectangle / ellipse:** fill, stroke, stroke width, and the 45° cut for rectangles.
 - **Line:** both ends, colour, width.
-- **Picture:** fit, dither, threshold, red, invert, brightness, contrast.
+- **Picture:** fit, dither, threshold, red, yellow, invert, brightness, contrast.
+
+The colours are black, white, red and yellow (and `none` for a fill or a stroke). A colour the tag lacks is shown and
+sent as its other colour, else black: on tag A or tag B yellow becomes red; on a black-white-yellow tag red becomes
+yellow; on a black-and-white tag both are black. The design keeps the colour you chose.
 - **Bar:** value, max, fill, frame, frame width.
 - **All:** position, size, ID and SHOW IF.
 
@@ -168,7 +181,7 @@ The fields are those of Tag Studio:
 shapes, texts and pictures stay as they are.
 
 - The arrows move the cursor. **Space** puts the pen down or lifts it; **Enter** paints one dot.
-- Inks: **1** black, **2** white, **3** red; **0** or **E** is the eraser.
+- Inks: **1** black, **2** white, **3** red, **4** yellow; **0** or **E** is the eraser.
 - **B** cycles the brush size: 1, 2, 3, 5, 8.
 - **L** starts a straight line and **L** again draws it.
 - **K** fills the area under the cursor.
@@ -207,7 +220,9 @@ draw it the same.
 
 **S** (on TAGS or DESIGN) opens SEND with the picture as it will go to the tag; **Enter** sends it. The steps light
 up in turn, from SCAN through CONNECT, UPLOAD and CLOSE to DONE, while the parts go out: 40 parts for tag A, 34 for
-tag B. **The tag refreshes after the link closes**, and its screen flickers black, white and red for 15 to 30 s.
+tag B, and a few blocks of at most 1211 bytes for a Poshiji tag (3 for the test pattern on the PSJ-213). **A
+PickSmart tag refreshes after the link closes**, and its screen flickers black, white and red for 15 to 30 s; a
+Poshiji tag refreshes once the upload has ended.
 An upload cannot be cut half-way; ESC only says so. When it is done, Enter or ESC goes back, and S sends again.
 
 ![TAG SETUP screen](../img/et01-setup.png)
@@ -217,7 +232,7 @@ An upload cannot be cut half-way; ESC only says so. When it is done, Enter or ES
 | Row | Meaning |
 | --- | --- |
 | DESCRIPTION | A note for you |
-| TYPE | The tag's type code: `0033` 2.9" BWR, `410B` 2.1" BWR, then the other known types |
+| TYPE | The tag's type: `0033` 2.9" BWR, `410B` 2.1" BWR, then the other known PickSmart codes and the Poshiji models (`PSJ-213` 2.13" BWRY, ...). Enter types one in |
 | MIRROR | `auto` (the type's own), on or off |
 | SHIFT ROWS | Rows down (negative: up) |
 | INVERT 180 | Turns the picture upside down |
@@ -229,7 +244,7 @@ saves and sends the **test pattern**. On the tag, check three things:
 
 - the word **TOP** is at the top left;
 - the arrow points up;
-- the red block is at the bottom right.
+- the red block is at the bottom right (on a tag with yellow, a yellow block is to its left).
 
 If not:
 
@@ -251,6 +266,8 @@ If not:
 | The type is unknown | Set TYPE in TAG SETUP. |
 | Picture turned, mirrored or cut | Send the test pattern and follow §7. |
 | Red shows as black | The tag's type has no red. |
+| Yellow shows as red | The tag has no yellow: tag A and tag B are black, white and red. |
+| *the tag has no XTE service* | The type says Poshiji but the tag is not one: check TYPE in TAG SETUP. |
 
 Over SSH, `/usr/share/APPLaunch/bin/et01 --info` lists the screen, keyboards, battery and file paths the app finds,
 and `--keytest` prints each key as the app reads it (three ESC presses end it).
@@ -267,6 +284,8 @@ eptag send --tag NEMR92129491 --text "HELLO|!SALE 50%"
 eptag send --tag NEMR92943940 --design ~/et01/designs/status.eptag --set percent=47 --set state=PRINTING
 eptag render --tag NEMR92943940 --image photo.jpg --dither --preview out.png    # draw only
 eptag --simulate send --tag NEMR92943940 --test --verbose                       # a simulated tag: the packets
+eptag send --tag 37391610591C --test               # a Poshiji PSJ-213 (its type from tags.conf or its advertisement)
+eptag --simulate send --tag 37391610591C --type PSJ-213 --test --verbose        # a simulated Poshiji tag
 ```
 
 `eptag --help` lists every option. The exit code is 0 when the send was done, 1 when it failed and 2 for bad
@@ -313,7 +332,7 @@ framebuffer". `--previews DIR` writes the screens as PNGs, and `--selftest` runs
 | LIST | ↑↓ · Z C back / forward · Enter properties · D · Backspace · U Y · ESC |
 | ADD | ↑↓ Enter · T R E L B I |
 | VALUES | ↑↓ · Enter edit · Backspace clear · U · ESC |
-| PAINT | arrows cursor · Space pen · Enter dot · 1 2 3 inks · 0 E eraser · B brush · L line · K fill · G step · U Y · Backspace clear · ESC |
+| PAINT | arrows cursor · Space pen · Enter dot · 1 2 3 4 inks · 0 E eraser · B brush · L line · K fill · G step · U Y · Backspace clear · ESC |
 | FILES | ↑↓ · Z C Tab tabs · Enter use · Backspace delete · R refresh · ESC |
 | SEND | Enter send / back · S again · ESC back when done |
 | TAG SETUP | ↑↓ row · Z C change · Enter edit · T test pattern · ESC save |

@@ -4,13 +4,14 @@ The contract of the project: what each part does, the protocol, the design forma
 and the C++ libraries both implement, the registries, the apps and what is still to be checked on hardware. Code
 that disagrees with this file is a bug in one or the other; change both together.
 
-Status: v0.1.0 (2026-12-02). Numbers that were not measured are design values, and the text says so.
+Status: v0.2.0 (2026-12-23): the Poshiji PSJ-213 (the XTE protocol, §3.2) and yellow as a fourth ink, after
+v0.1.0 (2026-12-02). Numbers that were not measured are design values, and the text says so.
 
 ## 1. Parts
 
 | Part | Folder | Language | What it is |
 | --- | --- | --- | --- |
-| .NET core library | `src/EPaperTags.Core` | C# 15, .NET 11, no Windows APIs | Profiles, quantizer, encoder, upload protocol, simulated tag, design format and renderer, fonts |
+| .NET core library | `src/EPaperTags.Core` | C# 15, .NET 11, no Windows APIs | Profiles, quantizer, encoders, the two upload protocols (PickSmart, XTE), simulated tags, design format and renderer, fonts |
 | Windows library | `src/EPaperTags.Windows` | C#, `net11.0-windows10.0.19041.0` | WinRT BLE scan and transport, tag registry (`tags.json`), `TagClient` (one call to send), image files (WIC) |
 | Windows command line | `src/EPaperTags.Cli` | C# | `eptag.exe`: list, text, image, design, test (the 2026-12-02 console app, translated) |
 | Windows app | `src/TagStudio` | C# WPF | **ET-01 Tag Studio**: design, edit, import, send; tags; log |
@@ -32,12 +33,20 @@ calls the `eptag` command. See `docs/library.md`.
 - Mech look (house livery): graphite `#15171A` / `#1F2328`, grey `#A7ABB1`, **yellow `#FFCC00`** accents (never
   orange, never pink), red-orange `#FF5533` for warnings as lines and labels, red for faults, the unit code knocked
   out of a yellow title band, hazard stripes as polygons, 45° cuts, the chamfered stroke font for UI captions.
-- The three tag colours (ink) are white, black and red. In the UIs they are drawn as the e-paper shows them: paper
-  `#F4F1E8`, ink `#16181B`, red `#C8102E` (screen colours only; the payload has no colour values).
+- The tag colours (inks) are white, black, red and yellow; a tag shows the ones it has (§6.1). In the UIs they are
+  drawn as the e-paper shows them: paper `#F4F1E8`, ink `#16181B`, red `#C8102E`, yellow `#E3B505` (darker than the
+  house yellow, so the tag's yellow is not taken for the UI's). These are screen colours only; the payload has no
+  colour values.
 - Coordinates: the **drawing** is the image as the tag is seen, landscape, x to the right and y down, pixel (0, 0) at
   the top left. The **scan canvas** is the drawing rotated and mirrored for the panel's memory order.
 
 ## 3. Tags and the BLE protocol
+
+Two families of tags, each with its own protocol: the Gicisky / PICKSMART tags (§3.1, the user's tags A and B) and
+the Poshiji tags (§3.2, the PSJ-213, user request 2026-12-23: "O programa também deve aceitar as tags da POSHIJI,
+modelo PSJ-213"). A profile's payload format decides the protocol (`Xtek` → XTE, the others → PickSmart).
+
+### 3.1 Gicisky / PICKSMART
 
 Confirmed on the user's two tags with the console app (2026-12-02): Gicisky / PICKSMART BLE e-paper tags, black,
 white and red.
@@ -84,9 +93,57 @@ least 247 is needed (244-byte writes); with less the upload stops with an error.
 four reference implementations (atc1441, gicisky-tag, hass-ble-esl, OpenEPaperLink) and what was chosen are in
 §13.
 
-Payload: the drawing is reduced to white/black/red (§6.6), rotated and mirrored to the scan canvas, and packed row
-by row, most significant bit first: a white plane (1 = white) followed by a red plane (1 = red). The `Lines` format
-(4-byte size header and `75 n+7 n 00 00 00 00` per line) exists for compressed types; neither tag uses it.
+Payload: the drawing is reduced to the tag's inks (§6.6), rotated and mirrored to the scan canvas, and packed row
+by row, most significant bit first: a white plane (1 = white) followed by a red plane (1 = red; on a
+black-white-yellow type it holds the yellow pixels). The `Lines` format (4-byte size header and
+`75 n+7 n 00 00 00 00` per line) exists for compressed types; neither tag uses it. Four-colour PickSmart types use
+another format, which is not supported (a send says so).
+
+### 3.2 Poshiji (XTE)
+
+The Poshiji tags speak hass-ble-esl's "XTE" protocol (`eigger/hass-ble-esl`, MIT, commit `6a4db85`,
+`custom_components/ble_esl/esl_ble/xte/`). The C# and C++ code was written from its description and is checked
+against its own output (`testdata/vectors/hass-xte-*`, made by `tools/vectors/gen-references.py xte`). The user has
+two PSJ-213, black, white, red and **yellow** (2026-12-23: "Essa tag nova tem 4 cores"):
+
+| Name | Address | Model | Device number | Firmware | Drawing |
+| --- | --- | --- | --- | --- | --- |
+| `37391910AD37` | `37:AD:10:19:39:37` | PSJ-213 (2.13") | 140 | 4.0.2 | 250 × 122, rotation 90° |
+| `37391610591C` | `1C:59:10:16:39:37` | PSJ-213 (2.13") | 140 | 4.0.2 | 250 × 122, rotation 90° |
+
+- **Name and address.** The name is the address's six bytes in reverse order, in hexadecimal
+  (`37391610591C` ↔ `1C:59:10:16:39:37`). A twelve-digit name is looked up in the tag list before it is read as an
+  address.
+- **Advertising.** Manufacturer data with company ID `0x5258`: [0] record type (`FD`, `FE`, `FC` or `04`),
+  [1] hardware revision, [2] firmware major.minor in BCD, [3] patch, [4–5] device number (uint16 BE), [6] battery %
+  (at most 100), [7] chip type (high nibble) and tx power (low nibble); at least 8 bytes. The tags send a 2-byte
+  `FF 01` in turn with it, which is ignored. Windows sees this data (unlike the PickSmart tags'), so the type of a
+  Poshiji tag comes from its advertisement when the tag list has none.
+- **Catalogue** (device number → model; hass-ble-esl `xte/devices.py`): PSJ-213 140 (250 × 122, rotation 90°),
+  PSJ-266 156 (296 × 152, 270°), PSJ-290 154 (296 × 128, 270°), PSJ-420 153 (400 × 300, 0°), PSJ-750 176
+  (800 × 480, 0°), all BWRY. Device numbers 97, 102, 106, 109, 119 and 122 pack their pixels another way and are
+  refused. A profile's name is like `PSJ-213 2.13" BWRY 250×122`.
+- **GATT.** Service `00002760-08c2-11e1-9073-0e8ac72e1001`; write `…0e8ac72e0001` (write without response);
+  notify `…0e8ac72e0002`.
+- **Pixels.** The scan canvas (the drawing turned by the rotation) at 2 bits a pixel, four to a byte, the first in the
+  high bits: `00` black, `01` white, `10` yellow, `11` red; each row padded to four pixels with black. The PSJ-213's
+  buffer is 122 × 250, 7750 bytes.
+- **Run-length coding.** (count, value) byte pairs, at most 255 a run. The two halves of the pixel buffer are coded
+  one after the other, separately.
+- **XTEK object.** `XTEK`, the sum of bytes 12 onwards (uint32 BE), the total length (uint32 BE), the header
+  `01 00000011 00000000 00000000`, then width and height (uint32 BE each), `01` (run-length coding), the coded
+  length (uint32 BE) and the coded data, which starts at offset 38.
+- **Frames.** A command is `XTE\x01` + length (6 + payload) + checksum + payload; a block is `XTE\x02` + length
+  (uint16 BE, 7 + payload) + checksum + count + index + at most 1211 bytes of the object. The tag answers in
+  `XTE\x04` frames, padded with zeros after their length byte (seen on the PSJ-213, 2026-12-23).
+- **Sequence.** Enable notifications and wait 500 ms; start `01` + object length (uint32 BE) → reply body
+  `01 FF BD`; every block, written in pieces of at most min(244, MTU − 3) bytes (at least 20); end `04 00` → reply
+  body `04 FF`. Each reply has 5 s. Other notifications are ignored; a malformed reply or another body is an error,
+  with the tag's bytes in the message.
+- **Slow mode.** After a failed upload to a tag, the next one to it writes 182-byte pieces 30 ms apart
+  (hass-ble-esl does the same after a lost block). A success clears it.
+- **Refresh.** The tag refreshes after the end reply. hass-ble-esl writes nothing about closing the link; both apps
+  close it as for the PickSmart tags.
 
 ## 4. Library layers (both languages)
 
@@ -96,12 +153,13 @@ code drawing (Canvas) ─┼─► render ─► Bitmap (ink per pixel, drawing 
 image file ───────────┘   §6           §6.1                                   §3            §3        Transport
 ```
 
-- `Bitmap`: width × height ink values (0 white, 1 black, 2 red).
-- `Profile`: drawing width/height, rotation (CCW), mirror X/Y, colours, format, visible height. From the type code
-  through the hass-ble-esl catalogue, else atc1441's `decodeTypes`; then the registry's overrides.
+- `Bitmap`: width × height ink values (0 white, 1 black, 2 red, 3 yellow).
+- `Profile`: drawing width/height, rotation (CCW), mirror X/Y, colours, format, visible height. From a PickSmart
+  type code through the hass-ble-esl catalogue, else atc1441's `decodeTypes`; from a Poshiji device number or model
+  name through the XTE catalogue (§3.2); then the registry's overrides.
 - `Transport`: write command, write image, read notification with a timeout, discard pending notifications, maximum
   write size. Implementations: WinRT (Windows), Linux L2CAP/ATT, simulated tag (tests, `--simulate`).
-- Upload: the §3 sequence over a `Transport`, with progress (part, count, resend).
+- Upload: the §3.1 or §3.2 sequence over a `Transport`, with progress (part or block, count, resend).
 - Client: registry lookup → scan (Windows needs a recent sighting to connect; Linux uses it for the address type)
   → connect → upload → close and confirm.
 
@@ -130,18 +188,18 @@ Studio can be edited on the CardputerZero and filled in by another program.
 ```
 
 Top level: `format` (must be `eptag-design`), `version` (1), `width`, `height` (drawing size, 1–1024),
-`background` (`white` | `black` | `red`, default `white`), optional `tag` (the tag it was made for), `name`,
+`background` (`white` | `black` | `red` | `yellow`, default `white`), optional `tag` (the tag it was made for), `name`,
 `values` (an object of strings: sample values for the placeholders, used when the caller gives none for a key),
 `elements` (drawn in order). Unknown fields are ignored; an element of an unknown type is skipped with a warning.
 Reading rules shared by both libraries: whole-number fields take a JSON number rounded half up (`floor(v + 0.5)`);
 a field of the wrong JSON kind keeps its default; colour, font and alignment names are matched exactly (lower
 case); `values` keeps only string members; a bar's `value` may also be a JSON number (read as its text);
 `brightness` and `contrast` are clamped to −100…100; a bitmap's `data` shorter than its size is padded with
-transparent pixels.
+transparent pixels, and its `yellow` with zeros.
 
 Every element: `type`; optional `id` (a label for the editor and the libraries), `showIf` (the element is drawn
 only when that value is set, non-empty and not `0`, `false`, `no` or `off`), `locked` (editor only). Geometry is
-in whole pixels (integers). Colours are `white`, `black`, `red` or `none`.
+in whole pixels (integers). Colours are `white`, `black`, `red`, `yellow` or `none`.
 
 | Type | Fields (default) |
 | --- | --- |
@@ -149,9 +207,13 @@ in whole pixels (integers). Colours are `white`, `black`, `red` or `none`.
 | `ellipse` | `x`, `y`, `w`, `h` (the bounding box); `fill` (`none`); `stroke` (`black`); `strokeWidth` (1) |
 | `line` | `x1`, `y1`, `x2`, `y2` (pixel indices of the end pixels); `stroke` (`black`); `strokeWidth` (1) |
 | `text` | `x`, `y`, `w`, `h` (the layout box); `text`; `font` (`sans` \| `tech` \| `mech`, `sans`); `bold` (false); `size` (16: em size in px); `color` (`black`); `align` (`left` \| `center` \| `right`, `left`); `valign` (`top` \| `middle` \| `bottom`, `top`); `wrap` (false); `fit` (false); `lineSpacing` (1.0) |
-| `image` | `x`, `y`, `w`, `h` (the box); `src` (base64 of the picture file; PNG, see below); `fit` (`contain` \| `cover` \| `stretch`, `contain`); `dither` (true); `threshold` (128); `red` (true); `invert` (false); `brightness` (0, −100…100); `contrast` (0, −100…100) |
-| `bitmap` | `x`, `y`, `w`, `h`; `data`: base64 of 2 bits per pixel (§6.7) |
+| `image` | `x`, `y`, `w`, `h` (the box); `src` (base64 of the picture file; PNG, see below); `fit` (`contain` \| `cover` \| `stretch`, `contain`); `dither` (true); `threshold` (128); `red` (true); `yellow` (true); `invert` (false); `brightness` (0, −100…100); `contrast` (0, −100…100) |
+| `bitmap` | `x`, `y`, `w`, `h`; `data`: base64 of 2 bits per pixel; `yellow`: base64 of 1 bit per pixel, only when a pixel is yellow (§6.7) |
 | `bar` | `x`, `y`, `w`, `h`; `value` (text, placeholders allowed, read as a number; `0`); `max` (100); `fill` (`black`); `stroke` (`black`); `strokeWidth` (1) |
+
+**Yellow** (user decision 2026-12-23, for the PSJ-213). Designs have four inks. The format stays at version 1:
+a reader without yellow (0.1.0) keeps a `yellow` colour at the field's default and draws a yellow bitmap pixel red,
+the colour a BWR tag would show.
 
 **Pictures.** Only PNG decodes to the same pixels in both languages (C# has its own PNG decoder, C++ uses stb;
 JPEG, BMP and GIF go through different decoders). Programs that put a picture in a design therefore store it as
@@ -183,7 +245,9 @@ images (PPM), produced by the C# renderer; the C++ tests compare against them.
 
 The canvas is `width × height` ink values, filled with `background`. Elements are drawn in order; each pixel an
 element covers is set to the element's ink. Shapes are clipped to the canvas. **A pixel (i, j) is covered when its
-centre (i + 0.5, j + 0.5) is inside the shape.** On a tag without red, red is drawn as black. "Round" means
+centre (i + 0.5, j + 0.5) is inside the shape.** A colour the tag lacks is drawn in its other colour, else black:
+yellow is red on a BWR tag, red is yellow on a BWY tag, both are black on a BW tag (C# `TagBitmap.Fit`, C++
+`fitInk`). The canvas, the background and the send (`TagClient.Prepare`, `preparePayload`) all apply it. "Round" means
 round half up, `floor(v + 0.5)`, in both languages (C#'s `Math.Round` rounds half to even: do not use it).
 
 ### 6.2 rect
@@ -265,21 +329,25 @@ punctuation (`, ! ' " ( ) = ? _ * [ ] & #`). Lower case is drawn as upper case.
    `[i·iw/dw, (i + 1)·iw/dw) × [j·ih/dh, (j + 1)·ih/dh)`; each source pixel contributes its overlap area (x overlap ×
    y overlap); loop source rows outer, columns inner; the result is the weighted sum divided by the footprint area.
    Values stay doubles.
-5. Quantize (the 2026-12-02 rules, from atc1441's `getPixelData`): red when `red` is on, the tag has red and
-   `R > 170 && G < 170`; otherwise luminance `Y = 0.2126 R + 0.7152 G + 0.0722 B`, white when `Y > threshold`. With
-   `dither`, Floyd–Steinberg spreads the luminance error (7/16 right, 3/16 down-left, 5/16 down, 1/16 down-right)
-   to neighbours that are not red; red pixels take no error.
-6. `invert` swaps white and black (red stays).
+5. Quantize (the 2026-12-02 rules, from atc1441's `getPixelData`, and yellow added 2026-12-23): red when `red` is
+   on, the tag has red and `R > 170 && G < 170`; yellow when `yellow` is on, the tag has yellow and
+   `R > 170 && G > 170 && B < 128`; otherwise luminance `Y = 0.2126 R + 0.7152 G + 0.0722 B`, white when
+   `Y > threshold`. With `dither`, Floyd–Steinberg spreads the luminance error (7/16 right, 3/16 down-left, 5/16
+   down, 1/16 down-right) to neighbours that are not red or yellow; red and yellow pixels take no error. On a tag
+   without yellow a yellow area goes by its luminance (pure yellow is white).
+6. `invert` swaps white and black (red and yellow stay).
 7. Draw the dw × dh result at its place, clipped to the element's box and to the canvas.
 
 The same quantizer, with threshold 128 and no brightness/contrast, is `BwrQuantizer` (C#) and `quantize()` (C++),
-used for plain image uploads.
+used for plain image uploads; its yellow is off unless asked for (`allowYellow`, `QuantizeOptions::yellow`).
 
 ### 6.7 bitmap
 
 `data` is base64 of 2 bits per pixel, row by row, rows padded to whole bytes, the first pixel in the top two bits
-of each byte: 0 transparent, 1 white, 2 black, 3 red. Drawn 1:1 at (x, y), clipped. The editors keep freehand
-painting in one canvas-sized bitmap element (`id` `paint`).
+of each byte: 0 transparent, 1 white, 2 black, 3 red. `yellow`, written only when a pixel is yellow, is base64 of 1
+bit per pixel, rows padded to whole bytes, the first pixel in the top bit: a pixel whose `data` is 3 (red) and whose
+bit is set is yellow (the editors' value 4). A set bit over another value means nothing. Drawn 1:1 at (x, y),
+clipped. The editors keep freehand painting in one canvas-sized bitmap element (`id` `paint`).
 
 ### 6.8 bar
 
@@ -308,7 +376,8 @@ W × H with visible height V, to check rotation and mirroring on a tag:
 - `TOP`: text `12, 8, 120, 30`, sans bold size 28;
 - an arrow up the middle (`cx = W/2` rounded down): lines `(cx, 30)–(cx, V − 12)` width 4, `(cx, 12)–(cx − 12, 26)`
   and `(cx, 12)–(cx + 12, 26)` width 4;
-- a block `W − 60, V − 40, 48, 28` filled red (black on a tag without red), no stroke;
+- a block `W − 60, V − 40, 48, 28` filled red (§6.1 on a tag without red), no stroke;
+- on a tag with yellow, a block `W − 112, V − 40, 48, 28` filled yellow, no stroke;
 - `W×H` (for example `296×128`): text `12, V − 28, 120, 16`, sans size 14.
 
 Ticks are added x by x (top then bottom), then y by y (left then right), from 0 in steps of 8 while < W (or < H).
@@ -360,11 +429,15 @@ in IEEE double precision (no fused multiply-add: C++ builds use `-ffp-contract=o
   use SSE / NEON doubles already.
 
 The C++ tests render every fixture in `testdata/render` (written by the C# tests, `EPTAG_WRITE_FIXTURES=1`) and
-compare the pixels: 24 of 24 identical on WSL g++ 13.3 (x86-64), aarch64 g++ 13.3 under qemu and MinGW g++ 6.3.
+compare the pixels: 29 of 29 identical on WSL g++ 13.3 (x86-64), aarch64 g++ 13.3 under qemu and MinGW g++ 6.3.
+`fixtures.txt` gives each fixture's values and the tag's colours (`red=`, `yellow=`); the PPMs are pure white, black,
+red and yellow. The `colors` fixtures draw one design for BWRY, BWR, BWY and BW tags.
 
 ## 7. Tag registry
 
-Which type (and overrides) each tag has, by its advertised name.
+Which type (and overrides) each tag has, by its advertised name. `type` is a PickSmart hex code (`0033`) or a
+Poshiji model (`PSJ-213`, also `psj213`; `XTE 140` names a device number). A Poshiji tag needs no entry: its
+advertisement gives the type and its name the address.
 
 - **Windows** (`EPaperTags.Windows`): `%APPDATA%\EPaperTags\tags.json`, created on first use from the default next
   to the program:
@@ -389,6 +462,9 @@ Which type (and overrides) each tag has, by its advertised name.
   description = Tag A, 2.9" BWR
   ; mirror = auto | on | off      resolution = 128x296      shift = 0      invert = off
   ; address = FF:FF:92:94:39:40   address_type = public | random   (default: from the name, public)
+
+  [37391610591C]
+  type = PSJ-213
   ```
 
   `et01` writes the two known tags there on first start when the file does not exist. (A MinGW build of the C++
@@ -410,7 +486,7 @@ Which type (and overrides) each tag has, by its advertised name.
   ```
 
   The Linux `eptag` also has `render` (draw and encode without Bluetooth), `tags` (the registry), `help` and
-  `version`, the options `--type`, `--registry FILE` and `--seconds` on `send`; options may come before or after the
+  `version`, the options `--type 0033 | PSJ-213`, `--registry FILE` and `--seconds` on `send`; options may come before or after the
   command, and a design's `tag` field stands in for `--tag`. Exit codes 0 (done), 1 (failed), 2 (bad options).
 
 ## 9. Windows app: ET-01 Tag Studio
@@ -423,7 +499,7 @@ WPF, .NET 11, house mech theme copied from LineStudio (LF-01). Window 1440 × 90
   picker and SCAN; SEND (yellow).
 - **Tabs**: DESIGN (the editor), TAGS (scan results, the registry, test pattern, orientation), LOG (protocol log).
 - **DESIGN**: tool strip (SELECT V, TEXT T, RECT R, ELLIPSE E, LINE L, PEN P, FILL F, ERASER X, IMAGE I) and ink
-  (1 black, 2 white, 3 red); the canvas shows **the rendered bitmap** (§6, what the tag will show) inside a tag
+  (1 black, 2 white, 3 red, 4 yellow); the canvas shows **the rendered bitmap** (§6, what the tag will show) inside a tag
   frame at a fitted zoom, with a pixel grid from 6×, selection box and handles; the right column has PROPERTIES,
   ELEMENTS (order, show, lock, duplicate, delete) and VALUES (test values for the design's `{keys}`).
 - Keys: Ctrl+N/O/S, Ctrl+Z/Y, Del, Ctrl+D, arrows move 1 px (Shift 8 px), Ctrl+Enter send, F5 scan.
@@ -444,7 +520,7 @@ A Linux app in the launcher's (APPLaunch) menu, built like HM-01 and SP-01:
 | Screen | What it shows |
 | --- | --- |
 | SPLASH | The unit code and the version; `SIMULATED TAG: NO BLUETOOTH` with `--simulate` |
-| TAGS | The registry and the scan: name, size, RSSI, battery, the last send; the selected tag's profile |
+| TAGS | The registry and the scan: name, size, RSSI, battery (volts for a PickSmart tag, % for a Poshiji tag), the last send; the selected tag's profile |
 | DESIGN | The tag's bitmap at 1:1 in a mech frame, the selected element's box, the status row (element, position, size, mode and step) |
 | PROPERTIES, LIST, ADD, VALUES | Overlays on DESIGN: the selected element's fields (or the design's own), the element order, a new element, the test values of the design's `{keys}` |
 | FILES | Three tabs: DESIGNS (`~/et01/designs/*.eptag`), IMAGES (`~/et01/images/*.png\|jpg\|jpeg\|bmp\|gif`), TEMPLATES (blank and the five built in), with a preview |
@@ -474,10 +550,10 @@ There are two key modes:
 | LIST | ↑↓ (row 0 is the design) · Z / C move the element back / front · Enter PROPERTIES · D · Backspace · U / Y · ESC |
 | ADD | ↑↓ and Enter, or T text, R rectangle, E ellipse, L line, B bar, I picture |
 | VALUES | ↑↓ · Enter edit · Backspace clear · U · ESC |
-| PAINT | arrows move the cursor · Space pen down / up · Enter one dot · 1 black, 2 white, 3 red, 0 or E eraser · B brush 1, 2, 3, 5, 8 · L line (L, move, L) · K flood fill · G step · U / Y · Backspace clear the layer (asks) · ESC back to DESIGN with the paint layer selected |
+| PAINT | arrows move the cursor · Space pen down / up · Enter one dot · 1 black, 2 white, 3 red, 4 yellow, 0 or E eraser · B brush 1, 2, 3, 5, 8 · L line (L, move, L) · K flood fill · G step · U / Y · Backspace clear the layer (asks) · ESC back to DESIGN with the paint layer selected |
 | FILES | ↑↓ · Z / C or Tab switch tab · Enter: a design opens; a picture makes a new design, or goes into the current design when FILES was opened with I; a template makes a new design fitted to the tag · Backspace delete the file (asks) · R refresh · ESC |
 | SEND | Ready: Enter sends · running: ESC only shows a note (an upload is not cut) · done or failed: Enter or ESC back, S send again |
-| TAG SETUP | ↑↓ row · Z / C change (the type cycles 0033, 410B, then the catalogue's types) · Enter edits description, type, shift or scan canvas, toggles the rest · T save and send the test pattern · ESC save to `tags.conf` and back |
+| TAG SETUP | ↑↓ row · Z / C change (the type cycles 0033, 410B, the catalogue's types, then the Poshiji models) · Enter edits description, type (`0033` or `PSJ-213`), shift or scan canvas, toggles the rest · T save and send the test pattern · ESC save to `tags.conf` and back. A tag only the scan knows starts with the type it advertises, and ESC adds it to `tags.conf` |
 
 ### Behaviour
 
@@ -504,7 +580,8 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
 - **Connection** is an L2CAP socket on the ATT channel (CID 4).
 - **GATT is done in the app:**
   - Exchange MTU 247;
-  - Read By Group Type over the primary services, taking FEF0, else FDF0, else FCF0, in 16- or 128-bit form;
+  - Read By Group Type over the primary services, taking FEF0, else FDF0, else FCF0, in 16- or 128-bit form, or
+    for a Poshiji tag its 128-bit service (§3.2);
   - Read By Type for the characteristics and Find Information for the CCCD;
   - writes and notifications.
 - **Radio work runs on a worker thread** (`radio.cpp`): `LinuxBle`, or `SimBle` with `--simulate`. The UI keeps
@@ -517,7 +594,7 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
 
 `et01 [--simulate] [--fb DEVICE] [--rotate 0|90|270]` runs the app. The other modes:
 
-- `--selftest`: 186 checks (keys, text entry, editing, files, paint, templates, import, a simulated send, tag setup,
+- `--selftest`: 200 checks (keys, text entry, editing, files, paint, templates, import, a simulated send, tag setup,
   the session, every screen);
 - `--previews DIR [--icon PNG]`: the screens and the launcher icon;
 - `--info`: screen, keyboards, battery and paths;
@@ -543,6 +620,11 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
 | Linux scan | 10 s (mgmt LE discovery) | `LinuxBle` | kernel default LE discovery window |
 | Linux connect timeout | 10 s | `LinuxBle` | design value |
 | Linux disconnect wait | 3 s, then mgmt Disconnect | `LinuxBle` | design value |
+| XTE notify settle | 500 ms | XTE upload | hass-ble-esl |
+| XTE reply timeout | 5 s (start, end) | XTE upload | hass-ble-esl |
+| XTE block | at most 1211 bytes of the object | XTE upload | hass-ble-esl |
+| XTE write piece | min(244, MTU − 3), at least 20 | XTE upload | hass-ble-esl |
+| XTE slow mode | 182-byte pieces, 30 ms apart, after a failed upload | XTE upload | hass-ble-esl |
 | Text fit minimum | 6 px | renderer | design value |
 | Flattening | 8 segments per quadratic | renderer | design value |
 
@@ -552,6 +634,22 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
   user sent to both tags with Tag Studio 0.1.0 and reported "Tudo funcionando" ("everything works", 2026-12-02).
   The tags refreshed after Tag Studio closed the link, so the Windows close checks (4, 6, 8 s) work; which of them
   saw the link close was not recorded.
+
+The Poshiji PSJ-213 from Windows (2026-12-23, `eptag.exe` built from the working tree):
+
+- [x] `eptag list --seconds 10` finds both PSJ-213 with their advertisement: type PSJ-213 (device 140), battery
+  100 %, firmware 4.0.2, RSSI −54 and −74 dBm.
+- [x] `eptag test --tag 37391910AD37 --verbose`: the XTE service, write without response and notify found, MTU 517;
+  an object of 3164 bytes in 3 blocks; start reply `58 54 45 04 09 BD 01 FF BD 00…`, end reply
+  `58 54 45 04 08 03 04 FF 00…`; 1.1 s; Windows closed the link.
+- [x] Tag Studio sends to a PSJ-213 (2026-12-23, the build with yellow, `release\TagStudio.exe`). The tag was not
+  in the tag list, so its type came from its advertisement. Asked to check the test pattern (TOP at the top left,
+  the arrow up, the yellow block left of the red one), the user reported "A tag funcionou corretamente" ("the tag
+  worked correctly"): the orientation, the refresh and the four colours, so pixels coded `10` are yellow. Which of
+  the two tags it was was not recorded.
+- [ ] A send to the other PSJ-213 as well.
+- [ ] Whether the slow mode is ever needed.
+- [ ] The CardputerZero: the scan shows the PSJ-213 with its type and battery; a send.
 
 Checked on the user's CardputerZero (Ice01Zero, M5Stack's Debian 13 image, 2026-12-02; `et01` 0.1.0 installed
 with `dpkg -i`):
@@ -640,3 +738,18 @@ Still to check:
 8. **Pictures: PNG within 1024 px kept as they are** (§5), alpha included, with no opacity check, the same in both
    languages. Drawing composites alpha over white anyway. Alternative: re-encode every PNG with alpha (smaller risk of
    surprises, but the file changes on every import).
+9. **The Poshiji protocol from hass-ble-esl** (§3.2, 2026-12-23), the only open description found; the vectors are
+   its own bytes, so the encoder and the frames match it exactly. The protocol is chosen by the profile's format, and
+   the tag list's `type` takes a model name (`PSJ-213`) beside the PickSmart codes. Alternatives: a second tag list
+   for Poshiji tags (two files to keep), or the device number in `type` (`140` reads like a PickSmart code).
+10. **Yellow as a fourth ink** (user decision 2026-12-23: "Essa tag nova tem 4 cores. O programa precisa ser
+    ajustado"). This changes the 2026-12-02 requirement of three colours, for tags that have yellow.
+    1. `Ink.Yellow` = 3 (after red); `Paint.Yellow` = 4, after `None`, so the values already in use do not move.
+    2. A bitmap element keeps yellow as red in its 2-bit `data` plus a 1-bit `yellow` mask (§6.7): files without
+       yellow do not change, and an older reader draws yellow red. Alternative: 4 bits per pixel in a version 2
+       file, which 0.1.0 refuses.
+    3. A colour the tag lacks becomes its other colour, else black (§6.1). Alternatives: yellow as black (a yellow
+       highlight becomes heavy), or as white (a yellow mark disappears).
+    4. Pictures take yellow by a threshold like red's (`R > 170 && G > 170 && B < 128`). Alternative: hass-ble-esl's
+       nearest of the four colours, which would change how red is decided too and the 2026-12-02 fixtures.
+    5. Yellow on screen is `#E3B505`, darker than the house yellow `#FFCC00`.

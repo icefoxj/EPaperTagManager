@@ -6,6 +6,7 @@ public readonly record struct Rgb(byte R, byte G, byte B)
     public static readonly Rgb Black = new(0, 0, 0);
     public static readonly Rgb White = new(255, 255, 255);
     public static readonly Rgb Red = new(255, 0, 0);
+    public static readonly Rgb Yellow = new(255, 255, 0);
 }
 
 /// <summary>

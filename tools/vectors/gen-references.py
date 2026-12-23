@@ -3,10 +3,12 @@
 Reads the input images made by gen-atc1441.mjs (run it first) and writes, in testdata/vectors:
   - hass-0033-planes.bin, hass-0033-lines.bin and hass-010B-planes.bin
   - gicisky-250x122.bin
+  - hass-xte-psj213[-bands|-bwry]-pixels.bin, -object.bin and -blocks.bin (the Poshiji XTE protocol; hass-ble-esl
+    6a4db85)
 
 Use (at the repository root, with the sources in references/ and the virtual environment made as the README
 explains):
-  tools/vectors/.venv/Scripts/python.exe -I tools/vectors/gen-references.py
+  tools/vectors/.venv/Scripts/python.exe -I tools/vectors/gen-references.py [xte]
 """
 
 import importlib
@@ -63,6 +65,87 @@ def gicisky_vectors() -> None:
     print(f"gicisky-250x122.bin: {len(payload)} bytes")
 
 
+def hass_xte_modules():
+    """Imports xte/image.py and xte/wire.py without the package's __init__.py (Home Assistant, bleak).
+
+    wire.py takes DeviceError from blesession, a Bluetooth helper package: a stand-in class is enough here.
+    """
+    blesession = types.ModuleType("blesession")
+    blesession.DeviceError = type("DeviceError", (Exception,), {})
+    sys.modules.setdefault("blesession", blesession)
+    package_dir = REFS / "hass-ble-esl" / "custom_components" / "ble_esl" / "esl_ble" / "xte"
+    package = types.ModuleType("xte")
+    package.__path__ = [str(package_dir)]
+    sys.modules["xte"] = package
+    return importlib.import_module("xte.image"), importlib.import_module("xte.wire")
+
+
+def to_bwr(image: Image.Image) -> Image.Image:
+    """Our reduction to pure colours (docs/design.md §6.6, atc1441's thresholds): red when R > 170 and G < 170,
+    else white when the luminance is above 128, else black. hass-ble-esl's own quantizer picks the nearest of four
+    colours (yellow too), which differs on the test image's in-between colours; given pure colours, it keeps them."""
+    raw = image.convert("RGB").tobytes()
+    out = bytearray()
+    for i in range(0, len(raw), 3):
+        r, g, b = raw[i], raw[i + 1], raw[i + 2]
+        if r > 170 and g < 170:
+            out += b"\xff\x00\x00"
+        elif 0.2126 * r + 0.7152 * g + 0.0722 * b > 128:
+            out += b"\xff\xff\xff"
+        else:
+            out += b"\x00\x00\x00"
+    return Image.frombytes("RGB", image.size, bytes(out))
+
+
+def bands_250x122() -> Image.Image:
+    """Large areas of one colour (long runs, runs across the half of the frame), the same image in the C# and C++
+    tests (XteVectors.Bands): white; black 10..119 x 10..59; red 130..239 x 20..109; a black row at y = 100."""
+    image = Image.new("RGB", (250, 122), (255, 255, 255))
+    for x in range(250):
+        for y in range(122):
+            if 10 <= x < 120 and 10 <= y < 60:
+                image.putpixel((x, y), (0, 0, 0))
+            elif 130 <= x < 240 and 20 <= y < 110:
+                image.putpixel((x, y), (255, 0, 0))
+            elif y == 100:
+                image.putpixel((x, y), (0, 0, 0))
+    return image
+
+
+def bands_bwry_250x122() -> Image.Image:
+    """The bands with yellow, all four colours (XteVectors.BandsBwry in the C# tests, xteBandsBwry in the C++ ones):
+    the bands, then yellow 10..119 x 66..95 and a yellow row at y = 112."""
+    image = bands_250x122()
+    for x in range(250):
+        for y in range(122):
+            if (10 <= x < 120 and 66 <= y < 96) or y == 112:
+                image.putpixel((x, y), (255, 255, 0))
+    return image
+
+
+def hass_xte_vectors() -> None:
+    image, wire = hass_xte_modules()
+    # Parameters copied from xte/devices.py (PSJ-213, device number 140).
+    preset = SimpleNamespace(key="psj-213", width=250, height=122, colors="BWRY",
+                             extra={"device_number": 140, "rotation": 90})
+    for stem, drawing in (("hass-xte-psj213", to_bwr(load_rgb("input-250x122.rgba", 250, 122))),
+                          ("hass-xte-psj213-bands", bands_250x122()),
+                          ("hass-xte-psj213-bwry", bands_bwry_250x122())):
+        packed = image.encode_image(drawing, preset)
+        obj = wire.image_object(packed, *image.buffer_size(preset))
+        blocks = wire.blocks(obj)
+        for suffix, data in (("pixels", packed), ("object", obj), ("blocks", b"".join(blocks))):
+            (OUT / f"{stem}-{suffix}.bin").write_bytes(data)
+            print(f"{stem}-{suffix}.bin: {len(data)} bytes")
+        start = wire.command(bytes((1,)) + len(obj).to_bytes(4, "big"))
+        print(f"  {len(blocks)} blocks; start command {start.hex()}")
+
+
 if __name__ == "__main__":
-    hass_vectors()
-    gicisky_vectors()
+    # No argument: every vector. "xte": only the XTE (Poshiji) ones, which need only hass-ble-esl.
+    if sys.argv[1:] == ["xte"]:
+        hass_xte_vectors()
+    else:
+        hass_vectors()
+        gicisky_vectors()
+        hass_xte_vectors()

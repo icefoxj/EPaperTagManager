@@ -7,8 +7,14 @@ namespace EPaperTags.Core.Rendering;
 /// <summary>Options for drawing a design.</summary>
 public sealed record RenderOptions
 {
-    /// <summary>False for a black-and-white tag: red draws black and images get no red.</summary>
+    /// <summary>False for a tag without red: red draws yellow (on a black-white-yellow tag) or black, and images get no red.</summary>
     public bool Red { get; init; } = true;
+
+    /// <summary>False for a tag without yellow: yellow draws red (or black) and images get no yellow.</summary>
+    public bool Yellow { get; init; } = true;
+
+    /// <summary>The colours of a tag.</summary>
+    public static RenderOptions For(TagProfile profile) => new() { Red = profile.HasRed, Yellow = profile.HasYellow };
 
     /// <summary>Decodes image elements; null: PNG only (<see cref="PngCodec"/>).</summary>
     public IImageDecoder? Decoder { get; init; }
@@ -23,7 +29,7 @@ public static class DesignRenderer
     public static TagBitmap Render(Design d, IReadOnlyDictionary<string, string>? values = null, RenderOptions? options = null)
     {
         options ??= new RenderOptions();
-        var canvas = new Canvas(d.Width, d.Height, d.Background.ToInk() ?? Ink.White, options.Red);
+        var canvas = new Canvas(d.Width, d.Height, d.Background.ToInk() ?? Ink.White, options.Red, options.Yellow);
         foreach (var e in d.Elements)
         {
             Draw(canvas, e, d, values, options);
@@ -41,7 +47,7 @@ public static class DesignRenderer
     {
         int w = profile.Width, h = profile.Height, v = profile.VisibleHeight;
         var design = (d.Width == w && (d.Height == v || d.Height == h)) ? d : d.ScaleTo(w, v);
-        var drawn = Render(design, values, new RenderOptions { Red = profile.HasSecondColor, Decoder = decoder, Warn = warn });
+        var drawn = Render(design, values, RenderOptions.For(profile) with { Decoder = decoder, Warn = warn });
         if (drawn.Width == w && drawn.Height == h)
         {
             return drawn;
@@ -120,7 +126,7 @@ public static class DesignRenderer
         }
 
         canvas.Image(im.X, im.Y, im.W, im.H, img,
-            new ImageStyle(im.Fit, im.Dither, im.Threshold, im.Red, im.Invert, im.Brightness, im.Contrast));
+            new ImageStyle(im.Fit, im.Dither, im.Threshold, im.Red, im.Invert, im.Brightness, im.Contrast, im.Yellow));
     }
 
     private static void DrawBitmap(Canvas canvas, BitmapElement bm)
@@ -139,6 +145,9 @@ public static class DesignRenderer
                         break;
                     case BitmapElement.Red:
                         canvas.Pixel(bm.X + i, bm.Y + j, Paint.Red);
+                        break;
+                    case BitmapElement.Yellow:
+                        canvas.Pixel(bm.X + i, bm.Y + j, Paint.Yellow);
                         break;
                 }
             }

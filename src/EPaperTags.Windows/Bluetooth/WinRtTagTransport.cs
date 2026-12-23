@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using EPaperTags.Core.Advertising;
+using EPaperTags.Core.Codec;
 using EPaperTags.Core.Protocol;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -7,7 +8,11 @@ using Windows.Storage.Streams;
 
 namespace EPaperTags.Windows.Bluetooth;
 
-/// <summary>A real link to a tag through the WinRT Bluetooth APIs. No pairing: it connects by address.</summary>
+/// <summary>
+/// A real link to a tag through the WinRT Bluetooth APIs. No pairing: it connects by address. PickSmart: commands and
+/// notifications on FEF1, the image on FEF2. Poshiji (XTE): every frame on the write characteristic, without
+/// response, and the replies on the notify characteristic (docs/design.md §3.2).
+/// </summary>
 public sealed class WinRtTagTransport : ITagTransport
 {
     private readonly BluetoothLEDevice _device;
@@ -15,6 +20,8 @@ public sealed class WinRtTagTransport : ITagTransport
     private readonly GattDeviceService _service;
     private readonly GattCharacteristic _command;
     private readonly GattCharacteristic _image;
+    private readonly GattCharacteristic _notify;
+    private readonly bool _withoutResponse;
     private readonly Channel<byte[]> _notifications = Channel.CreateUnbounded<byte[]>();
 
     private WinRtTagTransport(
@@ -22,16 +29,20 @@ public sealed class WinRtTagTransport : ITagTransport
         GattSession session,
         GattDeviceService service,
         GattCharacteristic command,
-        GattCharacteristic image)
+        GattCharacteristic image,
+        GattCharacteristic notify,
+        bool withoutResponse)
     {
         _device = device;
         _session = session;
         _service = service;
         _command = command;
         _image = image;
+        _notify = notify;
+        _withoutResponse = withoutResponse;
 
         // The handler must be registered before the notifications are enabled.
-        _command.ValueChanged += OnValueChanged;
+        _notify.ValueChanged += OnValueChanged;
     }
 
     /// <summary>MTU − 3 (the ATT header of a write).</summary>
@@ -41,7 +52,12 @@ public sealed class WinRtTagTransport : ITagTransport
     /// Connects to the tag. Windows finds an unpaired device only when it showed up in a recent scan
     /// (FromBluetoothAddressAsync returns null otherwise).
     /// </summary>
-    public static async Task<WinRtTagTransport> ConnectAsync(ulong address, Action<string>? log, CancellationToken cancellationToken)
+    public static Task<WinRtTagTransport> ConnectAsync(ulong address, Action<string>? log, CancellationToken cancellationToken) =>
+        ConnectAsync(address, TagProtocol.PickSmart, log, cancellationToken);
+
+    /// <inheritdoc cref="ConnectAsync(ulong, Action{string}?, CancellationToken)"/>
+    public static async Task<WinRtTagTransport> ConnectAsync(ulong address, TagProtocol protocol, Action<string>? log,
+        CancellationToken cancellationToken)
     {
         var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(cancellationToken)
             ?? throw new TagProtocolException(
@@ -56,7 +72,10 @@ public sealed class WinRtTagTransport : ITagTransport
             session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId).AsTask(cancellationToken);
             session.MaintainConnection = true;
 
-            (service, ushort serviceId) = await FindServiceAsync(device, log, cancellationToken);
+            Guid[] services = protocol == TagProtocol.Xte
+                ? [XtePackets.ServiceUuid]
+                : [.. TagAdvertisement.ServiceShortIds.Select(id => BluetoothUuidHelper.FromShortId(id))];
+            (service, Guid serviceUuid) = await FindServiceAsync(device, services, log, cancellationToken);
 
             var result = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached).AsTask(cancellationToken);
             if (result.Status != GattCommunicationStatus.Success)
@@ -64,13 +83,25 @@ public sealed class WinRtTagTransport : ITagTransport
                 throw new TagProtocolException($"Could not read the tag's characteristics ({result.Status}).");
             }
 
-            // With service FEF0 the commands are on FEF1 and the image on FEF2.
-            var command = FindCharacteristic(result.Characteristics, (ushort)(serviceId + 1));
-            var image = FindCharacteristic(result.Characteristics, (ushort)(serviceId + 2));
-            log?.Invoke($"Service 0x{serviceId:X4}; commands 0x{serviceId + 1:X4} ({command.CharacteristicProperties}); " +
-                        $"image 0x{serviceId + 2:X4} ({image.CharacteristicProperties}); MTU {session.MaxPduSize}.");
-
-            transport = new WinRtTagTransport(device, session, service, command, image);
+            if (protocol == TagProtocol.Xte)
+            {
+                var write = FindCharacteristic(result.Characteristics, XtePackets.WriteUuid);
+                var notify = FindCharacteristic(result.Characteristics, XtePackets.NotifyUuid);
+                log?.Invoke($"XTE service; write ({write.CharacteristicProperties}); notify ({notify.CharacteristicProperties}); " +
+                            $"MTU {session.MaxPduSize}.");
+                bool withoutResponse = write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse);
+                transport = new WinRtTagTransport(device, session, service, write, write, notify, withoutResponse);
+            }
+            else
+            {
+                // With service FEF0 the commands are on FEF1 and the image on FEF2.
+                ushort serviceId = (ushort)BluetoothUuidHelper.TryGetShortId(serviceUuid)!.Value;
+                var command = FindCharacteristic(result.Characteristics, BluetoothUuidHelper.FromShortId((ushort)(serviceId + 1)));
+                var image = FindCharacteristic(result.Characteristics, BluetoothUuidHelper.FromShortId((ushort)(serviceId + 2)));
+                log?.Invoke($"Service 0x{serviceId:X4}; commands 0x{serviceId + 1:X4} ({command.CharacteristicProperties}); " +
+                            $"image 0x{serviceId + 2:X4} ({image.CharacteristicProperties}); MTU {session.MaxPduSize}.");
+                transport = new WinRtTagTransport(device, session, service, command, image, command, false);
+            }
         }
         catch
         {
@@ -93,10 +124,10 @@ public sealed class WinRtTagTransport : ITagTransport
     }
 
     public Task WriteCommandAsync(byte[] data, CancellationToken cancellationToken) =>
-        WriteAsync(_command, data, cancellationToken);
+        WriteAsync(_command, data, _withoutResponse, cancellationToken);
 
     public Task WriteImageAsync(byte[] data, CancellationToken cancellationToken) =>
-        WriteAsync(_image, data, cancellationToken);
+        WriteAsync(_image, data, _withoutResponse, cancellationToken);
 
     public async Task<byte[]?> ReadNotificationAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -125,7 +156,7 @@ public sealed class WinRtTagTransport : ITagTransport
     /// </summary>
     public ValueTask DisposeAsync()
     {
-        _command.ValueChanged -= OnValueChanged;
+        _notify.ValueChanged -= OnValueChanged;
         _notifications.Writer.TryComplete();
         _session.MaintainConnection = false;
         _service.Dispose();
@@ -171,8 +202,9 @@ public sealed class WinRtTagTransport : ITagTransport
         return device is not null && device.ConnectionStatus == BluetoothConnectionStatus.Connected;
     }
 
-    private static async Task<(GattDeviceService Service, ushort ShortId)> FindServiceAsync(
+    private static async Task<(GattDeviceService Service, Guid Uuid)> FindServiceAsync(
         BluetoothLEDevice device,
+        Guid[] uuids,
         Action<string>? log,
         CancellationToken cancellationToken)
     {
@@ -181,11 +213,11 @@ public sealed class WinRtTagTransport : ITagTransport
 
         for (int attempt = 1; attempt <= attempts; attempt++)
         {
-            foreach (ushort shortId in TagAdvertisement.ServiceShortIds)
+            foreach (Guid uuid in uuids)
             {
                 // An uncached service lookup also opens the link.
                 var result = await device
-                    .GetGattServicesForUuidAsync(BluetoothUuidHelper.FromShortId(shortId), BluetoothCacheMode.Uncached)
+                    .GetGattServicesForUuidAsync(uuid, BluetoothCacheMode.Uncached)
                     .AsTask(cancellationToken);
                 lastStatus = result.Status;
 
@@ -197,7 +229,7 @@ public sealed class WinRtTagTransport : ITagTransport
                         extra.Dispose();
                     }
 
-                    return (result.Services[0], shortId);
+                    return (result.Services[0], uuid);
                 }
 
                 if (result.Status != GattCommunicationStatus.Success)
@@ -211,25 +243,26 @@ public sealed class WinRtTagTransport : ITagTransport
         }
 
         throw new TagProtocolException(lastStatus == GattCommunicationStatus.Success
-            ? "The tag has no FEF0 service (nor FDF0 or FCF0)."
+            ? uuids.Contains(XtePackets.ServiceUuid)
+                ? "The tag has no XTE service: is it a Poshiji tag? Check its type in the tag list."
+                : "The tag has no FEF0 service (nor FDF0 or FCF0): is it a PickSmart tag? Check its type in the tag list."
             : $"Could not connect to the tag ({lastStatus}). Bring it closer to the PC and make sure no other program is connected to it.");
     }
 
-    private static GattCharacteristic FindCharacteristic(IReadOnlyList<GattCharacteristic> characteristics, ushort shortId)
-    {
-        var uuid = BluetoothUuidHelper.FromShortId(shortId);
-        return characteristics.FirstOrDefault(c => c.Uuid == uuid)
-            ?? throw new TagProtocolException($"The tag has no characteristic 0x{shortId:X4}.");
-    }
+    private static GattCharacteristic FindCharacteristic(IReadOnlyList<GattCharacteristic> characteristics, Guid uuid) =>
+        characteristics.FirstOrDefault(c => c.Uuid == uuid)
+        ?? throw new TagProtocolException(BluetoothUuidHelper.TryGetShortId(uuid) is uint shortId
+            ? $"The tag has no characteristic 0x{shortId:X4}."
+            : $"The tag has no characteristic {uuid}.");
 
     private async Task EnableNotificationsAsync(CancellationToken cancellationToken)
     {
-        if (!_command.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
+        if (!_notify.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
         {
-            throw new TagProtocolException("The command characteristic does not allow notifications.");
+            throw new TagProtocolException("The tag's reply characteristic does not allow notifications.");
         }
 
-        var result = await _command
+        var result = await _notify
             .WriteClientCharacteristicConfigurationDescriptorWithResultAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify)
             .AsTask(cancellationToken);
         if (result.Status != GattCommunicationStatus.Success)
@@ -238,10 +271,14 @@ public sealed class WinRtTagTransport : ITagTransport
         }
     }
 
-    /// <summary>Writes with response when the characteristic allows it; otherwise without.</summary>
-    private static async Task WriteAsync(GattCharacteristic characteristic, byte[] data, CancellationToken cancellationToken)
+    /// <summary>
+    /// PickSmart: with response when the characteristic allows it, otherwise without. XTE: without response, as
+    /// hass-ble-esl writes.
+    /// </summary>
+    private static async Task WriteAsync(GattCharacteristic characteristic, byte[] data, bool withoutResponse,
+        CancellationToken cancellationToken)
     {
-        var option = characteristic.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
+        var option = !withoutResponse && characteristic.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
             ? GattWriteOption.WriteWithResponse
             : GattWriteOption.WriteWithoutResponse;
 

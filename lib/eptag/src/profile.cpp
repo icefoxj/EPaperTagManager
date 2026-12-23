@@ -6,8 +6,18 @@
 
 namespace eptag {
 
+const char* Profile::colorLetters() const {
+    switch (colors){
+        case ColorMode::BlackWhite: return "BW";
+        case ColorMode::BlackWhiteRed: return "BWR";
+        case ColorMode::BlackWhiteYellow: return "BWY";
+        default: return "BWRY";
+    }
+}
+
 int Profile::payloadBytes() const {
     if (format == PayloadFormat::Planes) return planeBytes() * planeCount();
+    if (format == PayloadFormat::Xtek) return (scanWidth() + 3) / 4 * scanHeight();
     return 4 + planeCount() * scanWidth() * (7 + scanHeight() / 8);
 }
 
@@ -27,7 +37,8 @@ std::string Profile::describe() const {
     char s[256];
     snprintf(s, sizeof(s), "%s: drawing %dx%d, canvas %dx%d, rotation %d, mirror %s, %s, %s, %d bytes", name.c_str(),
              width, height, scanWidth(), scanHeight(), rotationCcw, mirrorX ? "on" : "off",
-             kColors[static_cast<int>(colors) & 3], format == PayloadFormat::Planes ? "planes" : "lines",
+             kColors[static_cast<int>(colors) & 3],
+             format == PayloadFormat::Planes ? "planes" : format == PayloadFormat::Lines ? "lines" : "xtek",
              payloadBytes());
     return s;
 }
@@ -150,6 +161,134 @@ bool parseTypeCode(const std::string& text, uint16_t& out){
     }
     out = static_cast<uint16_t>(strtoul(t.c_str(), nullptr, 16));
     return true;
+}
+
+// ---------------------------------------------------------------- Poshiji (XTE)
+
+namespace {
+XteModel xteModel(const char* name, const char* size, int device, int w, int h, int rot){
+    char n[64];
+    snprintf(n, sizeof(n), "%s %s BWRY %dx%d", name, size, w, h);
+    Profile p;
+    p.name = n;
+    p.width = w;
+    p.height = h;
+    p.rotationCcw = rot;
+    p.colors = ColorMode::BlackWhiteRedYellow;
+    p.format = PayloadFormat::Xtek;
+    p.visibleHeight = h;
+    XteModel m = {name, device, p};
+    return m;
+}
+
+std::string squeezeUpper(const std::string& s){
+    std::string t;
+    for (char c : s){
+        if (c != '-' && !isspace(static_cast<unsigned char>(c))) t += static_cast<char>(toupper(static_cast<unsigned char>(c)));
+    }
+    return t;
+}
+}  // namespace
+
+// From hass-ble-esl (custom_components/ble_esl/esl_ble/xte/devices.py), each
+// checked there on a real tag. The drawing is the tag as seen (landscape); the
+// rotation turns it into the panel's buffer, counter-clockwise.
+const std::vector<XteModel>& xteCatalog(){
+    static const std::vector<XteModel> kModels = {
+        xteModel("PSJ-213", "2.13\"", 140, 250, 122, 90),
+        xteModel("PSJ-266", "2.66\"", 156, 296, 152, 270),
+        xteModel("PSJ-290", "2.9\"", 154, 296, 128, 270),
+        xteModel("PSJ-420", "4.2\"", 153, 400, 300, 0),
+        xteModel("PSJ-750", "7.5\"", 176, 800, 480, 0),
+    };
+    return kModels;
+}
+
+const XteModel* xteModelByDevice(int deviceNumber){
+    for (const XteModel& m : xteCatalog()){
+        if (m.deviceNumber == deviceNumber) return &m;
+    }
+    return nullptr;
+}
+
+const XteModel* xteModelByName(const std::string& name){
+    const std::string key = squeezeUpper(name);
+    if (key.empty()) return nullptr;
+    for (const XteModel& m : xteCatalog()){
+        if (squeezeUpper(m.name) == key) return &m;
+    }
+    return nullptr;
+}
+
+bool xteUnsupportedPacking(int d){
+    return d == 97 || d == 102 || d == 106 || d == 109 || d == 119 || d == 122;
+}
+
+bool profileForXteDevice(int deviceNumber, Profile& out, std::string* origin, std::string* err){
+    if (const XteModel* m = xteModelByDevice(deviceNumber)){
+        out = m->profile;
+        if (origin) *origin = "hass-ble-esl XTE catalogue";
+        return true;
+    }
+    char s[200];
+    if (xteUnsupportedPacking(deviceNumber)){
+        snprintf(s, sizeof(s), "this Poshiji tag (device number %d) packs its pixels in another layout, which is not "
+                 "supported", deviceNumber);
+    } else {
+        snprintf(s, sizeof(s), "this Poshiji tag advertises device number %d, which is not in the catalogue (PSJ-213, "
+                 "PSJ-266, PSJ-290, PSJ-420, PSJ-750): give its model as the type if the size matches", deviceNumber);
+    }
+    if (err) *err = s;
+    return false;
+}
+
+std::string TagType::text() const {
+    char s[32];
+    if (protocol == Protocol::Xte){
+        if (const XteModel* m = xteModelByDevice(code)) return m->name;
+        snprintf(s, sizeof(s), "XTE %d", code);
+    } else {
+        snprintf(s, sizeof(s), "%04X", code & 0xFFFF);
+    }
+    return s;
+}
+
+std::string TagType::describe() const {
+    char s[64];
+    if (protocol == Protocol::Xte) snprintf(s, sizeof(s), "Poshiji %s (device %d)", text().c_str(), code);
+    else snprintf(s, sizeof(s), "type 0x%04X", code & 0xFFFF);
+    return s;
+}
+
+bool parseTagType(const std::string& text, TagType& out){
+    if (const XteModel* m = xteModelByName(text)){
+        out.protocol = Protocol::Xte;
+        out.code = m->deviceNumber;
+        return true;
+    }
+    const std::string key = squeezeUpper(text);
+    if (key.size() > 3 && key.compare(0, 3, "XTE") == 0){
+        const std::string digits = key.substr(3);
+        for (char c : digits){
+            if (!isdigit(static_cast<unsigned char>(c))) return false;
+        }
+        if (digits.size() > 5) return false;
+        const long n = strtol(digits.c_str(), nullptr, 10);
+        if (n <= 0 || n > 0xFFFF) return false;
+        out.protocol = Protocol::Xte;
+        out.code = static_cast<int>(n);
+        return true;
+    }
+    uint16_t code = 0;
+    if (!parseTypeCode(text, code)) return false;
+    out.protocol = Protocol::PickSmart;
+    out.code = code;
+    return true;
+}
+
+bool profileForTagType(const TagType& type, Profile& out, std::string* origin, std::string* err){
+    if (type.protocol == Protocol::Xte) return profileForXteDevice(type.code, out, origin, err);
+    return profileForType(static_cast<uint16_t>(type.code), out, origin, err);
 }
 
 bool parseSize(const std::string& text, int& width, int& height){

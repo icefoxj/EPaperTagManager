@@ -1,7 +1,8 @@
 # ET-01 EPaperTagManager
 
-Tools to design pictures for **Gicisky / PICKSMART Bluetooth e-paper tags** in their three colours (black, white and
-red) and send them to the tags, with no access point, no official app and no change to the tags' firmware:
+Tools to design pictures for **Bluetooth e-paper tags** — Gicisky / PICKSMART (black, white and red) and Poshiji
+PSJ-213 (black, white, red and yellow) — and send them to the tags, with no access point, no official app and no
+change to the tags' firmware:
 
 - **ET-01 Tag Studio** — a Windows app: design, edit, import pictures, paint, and send to a tag.
 - **E-Paper Tags (`et01`)** — the same for the **M5Stack CardputerZero**, an app in its launcher menu.
@@ -12,17 +13,19 @@ red) and send them to the tags, with no access point, no official app and no cha
 
 ![Tag Studio](docs/img/tagstudio-design.png)
 
-**Status: 0.1.0 (2026-12-02).** The protocol, the orientation of both tags and the refresh on link close were
-confirmed on tag A and tag B with the console app this project grew from (2026-12-02). **Tag Studio sends to both
-tags** (2026-12-02). The CardputerZero app is installed on a CardputerZero: its self-test passes there and its scan
-finds both tags, but it has not sent to a tag yet (`docs/design.md` §12). The libraries' renderers are
-pixel-identical in C# and C++ on 24 test fixtures.
+**Status: 0.2.0 (2026-12-23).** 0.2.0 adds the **Poshiji PSJ-213** (the XTE protocol, from hass-ble-esl) and
+**yellow as a fourth ink** in the designs, in both apps and both libraries. **Tag Studio sends to a PSJ-213 in four
+colours** (2026-12-23, the type read from the tag's advertisement), and to the Gicisky tag A and tag B (2026-12-02).
+The protocol, the orientation of both Gicisky tags and the refresh on link close were confirmed first with the
+console app this project grew from. The CardputerZero app is installed on a CardputerZero: its self-test passes
+there and its scan finds the tags, but it has not sent to a tag yet (`docs/design.md` §12). The libraries' renderers
+are pixel-identical in C# and C++ on 29 test fixtures.
 
 ## The parts
 
 | Part | Where | What |
 | --- | --- | --- |
-| .NET core | `src/EPaperTags.Core` | Tag profiles, encoder, upload protocol, simulated tag, the `.eptag` design format and its renderer, PNG, fonts, tag list |
+| .NET core | `src/EPaperTags.Core` | Tag profiles, encoders, the two upload protocols (PickSmart, XTE), simulated tags, the `.eptag` design format and its renderer, PNG, fonts, tag list |
 | Windows library | `src/EPaperTags.Windows` | Bluetooth through WinRT, pictures through WIC, `TagClient` (send in one call) |
 | Windows command line | `src/EPaperTags.Cli` | `eptag.exe`: list, send a design, text, picture or test pattern |
 | Windows app | `src/TagStudio` | **ET-01 Tag Studio** (WPF, the house mech look) |
@@ -31,17 +34,22 @@ pixel-identical in C# and C++ on 24 test fixtures.
 | Design files | `templates/` | message, badge, price, shelf, status (296 × 128, scaled for other tags) |
 | Docs | `docs/` | `design.md` (the contract), `library.md` (for programmers), `manual/` (for users) |
 
-## The two tags
+## The tags
 
 | Tag | Name | Type | Screen | Confirmed on the tag |
 | --- | --- | --- | --- | --- |
 | A | `NEMR92943940` | `0033` | 2.9" BWR, 296 × 128 | test pattern upright with type `0033` (rotation 90°, no mirror, no compression); 40 parts, no resends |
 | B | `NEMR92129491` | `410B` | 2.1" BWR, 250 × 128, the top 122 rows seen | test pattern upright with type `410B` (rotation 270° with mirror); 34 parts, no resends |
+| Poshiji | `37391910AD37`, `37391610591C` | `PSJ-213` | 2.13" BWRY, 250 × 122 | the upload runs (3 blocks, start and end answered, 2026-12-23); the picture is still to be seen |
 
 The type comes from the tag list (`%APPDATA%\EPaperTags\tags.json` on Windows, `~/.config/et01/tags.conf` on Linux),
 which starts with these two. Windows saw no manufacturer data from the tags. The CardputerZero's scan does see it:
 tag A advertises `4033` (`0033` with a compression bit the catalogue ignores), tag B `410B`, with their battery
 voltage and firmware. Both report an LE public address (2026-12-02).
+
+A Poshiji tag needs no entry in the list: it advertises its model (device number 140 = PSJ-213), battery and
+firmware, Windows sees it, and its name is its address in reverse (`37391610591C` = `1C:59:10:16:39:37`). An entry
+takes the model as its type: `"type": "PSJ-213"`.
 
 ## Build and test
 
@@ -49,7 +57,7 @@ Windows, with the .NET 11 SDK:
 
 ```powershell
 dotnet build EPaperTags.slnx          # warnings are errors
-dotnet test EPaperTags.slnx           # 140 core tests (reference vectors, renderer, fixtures) + 27 Tag Studio tests
+dotnet test EPaperTags.slnx           # 221 core tests (reference vectors, renderer, fixtures) + 28 Tag Studio tests
 src\TagStudio\bin\Debug\net11.0-windows10.0.19041.0\TagStudio.exe
 ```
 
@@ -69,7 +77,7 @@ bash lib/eptag/build.sh --mingw  # Git Bash on Windows: the portable core and it
 The CardputerZero app (same WSL tools plus `dpkg-dev`):
 
 ```bash
-bash cardputerzero/build.sh              # static arm64 et01, its 186-check self-test under qemu, the .deb
+bash cardputerzero/build.sh              # static arm64 et01, its 200-check self-test under qemu, the .deb
 bash cardputerzero/build.sh --previews   # docs/img/et01-*.png and the launcher icon
 ```
 
@@ -81,7 +89,7 @@ bash cardputerzero/build.sh --previews   # docs/img/et01-*.png and the launcher 
 
 - the tag list and a scan;
 - a design editor with properties, element order, placeholders and undo;
-- a paint layer in the three inks;
+- a paint layer in the four inks (yellow shows as red on a tag without it);
 - pictures and designs from `~/et01/`, and the five templates;
 - the test pattern and tag setup;
 - sending, with the steps and the parts on screen.
@@ -102,7 +110,7 @@ The keys are those of the launcher's own screens:
 | --- | --- |
 | TAGS | Enter design · R scan · S send · P test pattern · T tag setup · O open · N new |
 | DESIGN | arrows move (M: resize, Shift: 8 px) · Tab next element · Enter properties · A add · L list · V values · D duplicate · Backspace delete · U / Y undo / redo · P paint · I picture · W save · K fit to the tag · S send |
-| PAINT | arrows cursor · Space pen · 1 2 3 inks · 0 eraser · B brush · L line · K fill |
+| PAINT | arrows cursor · Space pen · 1 2 3 4 inks (black, white, red, yellow) · 0 eraser · B brush · L line · K fill |
 
 ## Using it
 
@@ -118,14 +126,16 @@ The keys are those of the launcher's own screens:
   eptag design templates\status.eptag --tag NEMR92943940 --set percent=47 --set state=PRINTING
   eptag test --type 410B --no-send --preview test-B.png      # no Bluetooth
   eptag text "HELLO" --type 0033 --simulate --verbose         # a simulated tag: the packets
+  eptag test --tag 37391610591C                               # a Poshiji PSJ-213: its type comes from the scan
+  eptag test --type PSJ-213 --simulate --verbose              # the XTE frames to a simulated PSJ-213
   ```
 
 - **From another program:** `docs/library.md` (.NET `TagClient`, C++ `eptag::send`, the HM-01 status-card concept).
 
 ## How it works
 
-The protocol was cross-checked in four open sources: atc1441's web uploader, fpoli/gicisky-tag, eigger/hass-ble-esl
-and OpenEPaperLink.
+The PickSmart protocol was cross-checked in four open sources: atc1441's web uploader, fpoli/gicisky-tag,
+eigger/hass-ble-esl and OpenEPaperLink.
 
 1. Service FEF0. FEF1 takes the commands and notifies the answers; FEF2 takes the picture.
 2. `01` → the tag answers `01 F4 00` (244-byte messages, so 240-byte parts). Wait 0.2 s after enabling the
@@ -137,15 +147,21 @@ and OpenEPaperLink.
 6. **The tag refreshes only when the Bluetooth link closes** (seen on tag A). Windows closes it only when no program
    holds the tag: after a send the libraries wait up to 18 s and check that it closed.
 
-The picture is drawn landscape (the *drawing*), reduced to black, white and red, turned and mirrored for the panel
-(the *scan canvas*) and encoded row by row, most significant bit first: a white plane (1 = white) then a red plane
+The picture is drawn landscape (the *drawing*), reduced to the tag's colours, turned and mirrored for the panel (the
+*scan canvas*) and encoded row by row, most significant bit first: a white plane (1 = white) then a red plane
 (1 = red). The design format, the rendering rules and the twelve points where the sources disagree (and what was
 chosen) are in `docs/design.md`.
+
+The Poshiji tags use hass-ble-esl's XTE protocol (`docs/design.md` §3.2): 2 bits a pixel (black, white, yellow,
+red), run-length coded in an `XTEK` object, sent as `XTE` frames — a start command, blocks of up to 1211 bytes and an
+end command, each answered by the tag. A colour a tag lacks is drawn in its other colour, else black: yellow is red on
+tag A and tag B.
 
 ## Tests and reference vectors
 
 `testdata/vectors` were made by the sources' own code: atc1441's `getPixelData` and `decodeTypes` run in Node, and
-hass-ble-esl's and gicisky-tag's `encode_image` run in Python. The tests compare the encoder byte for byte with them.
+hass-ble-esl's and gicisky-tag's `encode_image` run in Python, as well as hass-ble-esl's XTE encoder and frames
+(three PSJ-213 pictures, one in all four colours). The tests compare the encoders byte for byte with them.
 `testdata/render` holds the render fixtures (designs and the pixels the C# renderer draws, written with
 `EPTAG_WRITE_FIXTURES=1 dotnet test`), which the C++ tests compare with their own pixels.
 
@@ -159,18 +175,19 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/OpenEPaperLin
 node tools/vectors/gen-atc1441.mjs
 python -m venv tools/vectors/.venv
 tools/vectors/.venv/Scripts/python.exe -m pip install -r tools/vectors/requirements.txt
-tools/vectors/.venv/Scripts/python.exe -I tools/vectors/gen-references.py
+tools/vectors/.venv/Scripts/python.exe -I tools/vectors/gen-references.py      # "xte": only the Poshiji vectors
 ```
 
 ## Known limitations
 
 - Not yet tried on hardware (the list is in `docs/design.md` §12): on the CardputerZero, a send, and the app's
-  screens and keys (its scan, screen, keyboard device and battery are checked). Tag Studio's sends work on both
-  tags.
+  screens and keys (its scan, screen, keyboard device and battery are checked); what a PSJ-213 shows, its yellow
+  included, and Tag Studio's send to it. Tag Studio's sends work on tag A and tag B.
 - An MTU of at least 247 is needed; with less, the upload stops with an error.
 - Windows connects only to unpaired tags it saw in a recent scan, so every send starts with a scan (up to 8 s).
-- Not supported: 4-colour (BWRY) tags, true QuickLZ compression (7.5" and 10.2") and the 2.1" TFT. The yellow of BWY
-  tags would use the second plane but is untested.
+- Not supported: 4-colour (BWRY) PickSmart tags, true QuickLZ compression (7.5" and 10.2"), the 2.1" TFT, and the
+  Poshiji models that pack their pixels another way (device numbers 97, 102, 106, 109, 119, 122). The yellow of BWY
+  PickSmart tags goes into the second plane but is untested.
 - Commands 04 (cancel), 40 (settings) and 19 (change address) are left out on purpose, so the tags are never changed.
 
 ## Typing order
@@ -180,8 +197,10 @@ From what depends on nothing to what depends on everything, for anyone who studi
 
 1. **.NET core** (`src/EPaperTags.Core`): `Imaging/RgbaImage.cs`, `Imaging/TagBitmap.cs`, `Imaging/ImageTransforms.cs`,
    `Imaging/BwrQuantizer.cs`, `Imaging/PngCodec.cs`, `Codec/TagProfile.cs`, `Codec/TypeDecoder.cs`,
-   `Codec/ProfileCatalog.cs`, `Codec/ImageEncoder.cs`, `Advertising/TagAdvertisement.cs`, `Protocol/ITagTransport.cs`,
-   `Protocol/Packets.cs`, `Protocol/ImageUploader.cs`, `Protocol/SimulatedTag.cs`, `Registry/TagRegistry.cs`,
+   `Codec/ProfileCatalog.cs`, `Codec/XteCatalog.cs`, `Codec/TagType.cs`, `Codec/XteEncoder.cs`,
+   `Codec/ImageEncoder.cs`, `Advertising/TagAdvertisement.cs`, `Advertising/XteAdvertisement.cs`,
+   `Protocol/ITagTransport.cs`, `Protocol/Packets.cs`, `Protocol/ImageUploader.cs`, `Protocol/XtePackets.cs`,
+   `Protocol/XteUploader.cs`, `Protocol/SimulatedTag.cs`, `Protocol/SimulatedXteTag.cs`, `Registry/TagRegistry.cs`,
    `Text/TrueTypeFont.cs`, `Text/MechGlyphs.cs`, `Designs/Elements.cs`, `Designs/Design.cs`, `Designs/DesignJson.cs`,
    `Rendering/Raster.cs`, `Rendering/TextRenderer.cs`, `Rendering/ImageRenderer.cs`, `Rendering/Canvas.cs`,
    `Rendering/DesignRenderer.cs`, `Imaging/PictureFile.cs`, `Designs/QuickDesigns.cs`.

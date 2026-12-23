@@ -59,6 +59,8 @@ public:
 
     // The tags the simulated radio "sees" (the registry's), with --simulate
     void setSimulatedTags(const std::vector<eptag::TagEntry>& tags);
+    // A tag the simulated scan also hears, as it advertises (tests: a tag not in the list)
+    void addSimulatedHeard(const eptag::FoundTag& tag);
 
     bool startScan(int seconds);
     bool startSend(const eptag::TagEntry& tag, const eptag::Bitmap& drawing);
@@ -84,6 +86,7 @@ private:
     std::thread worker_;
     RadioStatus st_;
     std::vector<eptag::TagEntry> simTags_;
+    std::vector<eptag::FoundTag> simHeard_;
     std::vector<uint8_t> simPayload_;
     uint32_t startedMs_ = 0;
 };

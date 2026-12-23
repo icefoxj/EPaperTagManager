@@ -4,12 +4,13 @@ Guidance for Claude Code when working in this repository.
 
 ## The project
 
-EPaperTagManager (unit code **ET-01**) designs pictures for **Gicisky / PICKSMART Bluetooth e-paper tags** in black,
-white and red, and sends them to the tags. It has four parts, all sharing one design format (`.eptag`) and one set of
+EPaperTagManager (unit code **ET-01**) designs pictures for Bluetooth e-paper tags and sends them to the tags:
+**Gicisky / PICKSMART** (black, white and red) and **Poshiji PSJ-213** (black, white, red and yellow; the XTE protocol
+of hass-ble-esl). It has four parts, all sharing one design format (`.eptag`) and one set of
 rendering rules (`docs/design.md` §5–§6):
 
-- `src/EPaperTags.Core`: the .NET core library (profiles, encoder, upload protocol, simulated tag, design format,
-  renderer, fonts, PNG, the tag list). It has no Windows APIs.
+- `src/EPaperTags.Core`: the .NET core library (profiles, encoders, both upload protocols, simulated tags, design
+  format, renderer, fonts, PNG, the tag list). It has no Windows APIs.
 - `src/EPaperTags.Windows` + `src/EPaperTags.Cli`: WinRT Bluetooth, WIC pictures, `TagClient`, and `eptag.exe`.
 - `src/TagStudio`: **ET-01 Tag Studio**, the WPF app (editor, tags, log).
 - `lib/eptag`: the same core in **C++14**, Linux Bluetooth through kernel sockets, and the `eptag` command.
@@ -50,10 +51,18 @@ só para ilustar o conceito)".
    - red-orange #FF5533 only for warning lines and labels; red for faults;
    - `ET-01` knocked out of a yellow title band, with hazard stripes drawn as polygons;
    - 45° cuts and the chamfered stroke font.
+6. **Poshiji tags** (2026-12-23): "O programa também deve aceitar as tags da POSHIJI, modelo PSJ-213". Everywhere:
+   Tag Studio, `eptag.exe`, `lib/eptag`, `eptag` and the CardputerZero app. The protocol is hass-ble-esl's XTE
+   (`docs/design.md` §3.2). The user has two: `37391910AD37` and `37391610591C`.
+7. **Four colours** (2026-12-23): "Essa tag nova tem 4 cores. O programa precisa ser ajustado". This extends
+   requirement 3: designs use **black, white, red and yellow**. A colour the tag lacks becomes its other colour, else
+   black (§6.1), so the same design goes to every tag. Yellow is in both apps and both libraries.
 
 This is an app, not a kit: no CAD, website page, theory course or cost workbook. Ask before adding them.
 
-## Current phase: 0.1.0 released (2026-12-02)
+## Current phase: 0.2.0 released (2026-12-23)
+
+0.2.0 added the Poshiji PSJ-213 and yellow (below, "0.2.0"); the 0.1.0 state follows first.
 
 - **Confirmed on the tags**, with the console app (2026-12-02):
   - the protocol;
@@ -82,7 +91,22 @@ This is an app, not a kit: no CAD, website page, theory course or cost workbook.
   `et01-*.png` from `build.sh --previews` (2×, byte-identical between runs).
 - The vector scripts in `tools/vectors` were moved to `references/` paths and English keys but **not re-run** since
   (cloning the reference repositories was refused in the session that moved them). Run them when convenient: the
-  vectors must come out byte-identical.
+  vectors must come out byte-identical. The XTE vectors were run (2026-12-23, `gen-references.py xte`, hass-ble-esl
+  `6a4db85` in `references/hass-ble-esl`, with the FilamentRecycler venv): the old ones came out identical.
+
+### 0.2.0: Poshiji PSJ-213 and yellow (2026-12-23)
+
+- **On the tags, from Windows:**
+  - `eptag.exe list` found both PSJ-213 (device 140, firmware 4.0.2, battery 100 %);
+  - `eptag.exe test --tag 37391910AD37`: MTU 517, 3164 bytes in 3 blocks, start and end answered, 1.1 s (the
+    black-white-red test pattern, before yellow existed);
+  - **Tag Studio sent to a PSJ-213 in four colours** and the user reported "A tag funcionou corretamente". The tag
+    was not in `tags.json`: the type came from its advertisement. Which of the two tags was not recorded.
+- **Not yet seen:** slow mode on a real tag; a Poshiji send from the CardputerZero. The list is
+  `docs/design.md` §12.
+- **Checked by tests:** .NET 221 core tests and 28 Tag Studio tests; C++ 75 tests, 1157 checks, 29 of 29 fixtures
+  identical on WSL g++ 13.3, aarch64 under qemu and MinGW 6.3; `et01 --selftest` 200 checks on the host and under
+  qemu.
 
 ## Commands
 
@@ -104,6 +128,10 @@ bash lib/eptag/build.sh --mingw          # Git Bash, MinGW gcc 6.3: the portable
 
 # eptag (Windows or Linux): list, text, image, design, test; --simulate runs a simulated tag, --no-send only draws
 eptag design templates/status.eptag --tag NEMR92943940 --set percent=47 --simulate --verbose
+eptag.exe test --type PSJ-213 --simulate --verbose      # a simulated Poshiji tag (Linux eptag also needs --tag)
+
+# XTE reference vectors (hass-ble-esl in references/hass-ble-esl; any Python with tools/vectors/requirements.txt)
+/e/GitHub/FilamentRecycler/.venv/Scripts/python -I tools/vectors/gen-references.py xte
 
 # The CardputerZero app (WSL: g++, g++-aarch64-linux-gnu, dpkg-dev, qemu-user or qemu-user-static)
 wsl -d Ubuntu-24.04 -u root -- bash -lc "cd /mnt/e/GitHub/EPaperTagManager && bash cardputerzero/build.sh"
@@ -124,9 +152,10 @@ wsl -d Ubuntu-24.04 -u root -- bash -lc "cd /mnt/e/GitHub/EPaperTagManager && ba
 
 ```
 src/EPaperTags.Core/     Imaging (RgbaImage, TagBitmap, quantizer, transforms, PNG, PictureFile), Codec (profiles,
-                         type decoder, catalogue, encoder), Protocol (packets, uploader, simulated tag),
-                         Advertising, Registry (tags.json), Text (TTF reader, mech glyphs), Designs (format, JSON,
-                         quick designs, templates), Rendering (raster, text, image, Canvas, DesignRenderer)
+                         type decoder, catalogue, encoder; TagType, XteCatalog, XteEncoder), Protocol (packets,
+                         uploader, simulated tag; XtePackets, XteUploader, SimulatedXteTag), Advertising (PickSmart,
+                         XteAdvertisement), Registry (tags.json), Text (TTF reader, mech glyphs), Designs (format,
+                         JSON, quick designs, templates), Rendering (raster, text, image, Canvas, DesignRenderer)
 src/EPaperTags.Windows/  Bluetooth (scanner, WinRT transport), Imaging (WIC), TagClient, tags.json (built-in list)
 src/EPaperTags.Cli/      eptag.exe
 src/TagStudio/           App, MainWindow, ViewModels (MainViewModel + .Editor/.Properties/.Tags partials, Rows),
@@ -140,7 +169,8 @@ cardputerzero/           src: app (state machine, keys, editing), ui (every scre
                          postinst, .desktop, icon); build.sh
 templates/               message, badge, price, shelf, status (.eptag, 296 × 128)
 fonts/                   Barlow Semi Condensed, Chakra Petch (OFL) and their SHA-256
-testdata/                vectors (from the sources' code), render (fixtures written by the C# tests)
+testdata/                vectors (from the sources' code; hass-xte-* from hass-ble-esl), render (fixtures written
+                         by the C# tests)
 tools/                   embed_fonts.py (fonts_data.inc), vectors/ (regenerate the reference vectors)
 docs/                    design.md (the contract), library.md (for programmers), manual/ (for users), img/
 ```
@@ -156,9 +186,17 @@ docs/                    design.md (the contract), library.md (for programmers),
 - **Pictures inside designs are PNG**, opaque, at most 1024 px a side, made by `PictureFile.ToDesignPng` (area
   average). Both decoders read PNG the same way; JPEG decoders differ.
 - **The tags are never changed:** commands 04 (cancel), 40 (settings) and 19 (change address) stay unimplemented.
-- **The tag list is the source of a tag's type.** Windows saw no type in the tags' advertising. The CardputerZero's
-  scan does show it (tag A `4033`, tag B `410B`), but sends still use the list's. Built-in entries are tag A and
-  tag B. Both tags report **LE public** addresses: `address_type` defaults to `public`.
+  The Poshiji side sends only start, blocks and end.
+- **Inks:** white, black, red, yellow (`Ink` 0–3; `Paint` White 0, Black 1, Red 2, None 3, Yellow 4). The fit rule
+  (§6.1) is applied at drawing time and again before encoding (`ForColors` / `forColors`). A canvas has both colour
+  flags on by default: a black-and-white canvas needs **both** off (`Red = false` alone means a black-white-yellow
+  tag). In the paint layer a yellow pixel is red (3) in `data` plus a bit in the `yellow` mask.
+- **The tag list is the source of a tag's type.** Windows saw no type in the PickSmart tags' advertising. The
+  CardputerZero's scan does show it (tag A `4033`, tag B `410B`), but sends still use the list's. A type is a
+  PickSmart hex code or a Poshiji model name (`PSJ-213`). A Poshiji tag always advertises its model (device 140 =
+  PSJ-213, seen on Windows too), so a tag missing from the list is sent to with the advertised type. Built-in
+  entries are tag A and tag B. All four tags report **LE public** addresses: `address_type` defaults to `public`.
+  A Poshiji tag's name is its address, bytes reversed.
   - Windows: `%APPDATA%\EPaperTags\tags.json`, written on first use.
   - Linux: `~/.config/et01/tags.conf`.
   - A list in the old `etiquetas.json` format (Portuguese keys) is still read.
@@ -169,8 +207,9 @@ docs/                    design.md (the contract), library.md (for programmers),
   - Text on yellow is dark graphite.
   - Light parts are grey, never white.
   - Tag Studio's theme comes from LineStudio (LF-01); the CardputerZero's drawing from SP-01 / HM-01.
-- **E-paper colours on screen:** paper `#F4F1E8`, ink `#16181B`, red `#C8102E`. These are screen colours only; the
-  payload is two bit planes.
+- **E-paper colours on screen:** paper `#F4F1E8`, ink `#16181B`, red `#C8102E`, yellow `#E3B505` (darker than the
+  house yellow, so the two are not confused). These are screen colours only; the payload is two bit planes
+  (PickSmart) or 2 bits a pixel (XTE).
 - **Tag Studio** is MVVM with CommunityToolkit.Mvvm and no source generators.
   - The canvas shows the rendered bitmap (what the tag will show), never a WPF drawing of the elements.
   - Row edits coalesce into one undo step per field.
@@ -182,6 +221,12 @@ docs/                    design.md (the contract), library.md (for programmers),
 - **Format and rendering:** `docs/design.md` §5–§6 ↔ `EPaperTags.Core/Designs` + `Rendering` ↔ `lib/eptag/src`
   `design.cpp` + `render.cpp` ↔ `testdata/render`.
 - **Profiles and protocol:** `Codec/` + `Protocol/` ↔ `lib/eptag` `profile` + `encode` + `protocol` ↔ §3, §11.
+- **Poshiji catalogue:** `Codec/XteCatalog.cs` ↔ `lib/eptag/src/profile.cpp` `xteCatalog()` ↔ §3.2 ↔ the type
+  choices (Tag Studio's `Choices.Types`, the CardputerZero's TAG SETUP cycle).
+- **XTE vectors:** `tools/vectors/gen-references.py` ↔ `testdata/vectors/hass-xte-*` ↔ `XteTests.cs` ↔
+  `lib/eptag/test/test_xte.cpp`.
+- **Inks:** `Ink` / `Paint` / `BitmapElement` values in C# ↔ `image.h` / `design.h` in C++ ↔ §5 ↔ the fixtures'
+  `red=`/`yellow=` flags (`RenderFixtures.cs` ↔ `test_fixtures.cpp`).
 - **Mech glyphs:** `Text/MechGlyphs.cs` ↔ `lib/eptag/src/font.cpp` (rewrite the fixtures after a change).
 - **Built-in tag list:** `TagRegistry.BuiltIn` ↔ `src/EPaperTags.Windows/tags.json` ↔ `lib/eptag` `registry.cpp`
   ↔ the README and manual tables.

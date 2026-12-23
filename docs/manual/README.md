@@ -1,13 +1,15 @@
 # ET-01 manual: Tag Studio (Windows)
 
-Tag Studio designs pictures for Gicisky / PICKSMART e-paper tags in their three colours (black, white and red),
-edits them and sends them to a tag over Bluetooth. This page is the operator's guide. The design format and the
+Tag Studio designs pictures for Bluetooth e-paper tags, Gicisky / PICKSMART (black, white and red) and Poshiji
+PSJ-213 (black, white, red and yellow), edits them and sends them to a tag over Bluetooth. This page is the operator's guide. The design format and the
 rules behind it are in `docs/design.md`; the libraries for other programs are in `docs/library.md`. The CardputerZero
 app has its own page: `docs/manual/cardputerzero.md`.
 
 > Status (2026-12-02): the protocol, the orientation of both tags and the refresh on link close were confirmed on
 > tag A and tag B with the console app that Tag Studio's Bluetooth code comes from. Tag Studio 0.1.0 then sent to
 > both tags (`docs/design.md` §12); everything else was checked with the simulated tag and the tests.
+> Poshiji PSJ-213 (2026-12-23): Tag Studio sent the test pattern to a PSJ-213 that was not in the tag list (its type
+> came from its advertisement), and the tag showed it correctly, in its four colours.
 
 ## 1. What you need
 
@@ -17,8 +19,11 @@ app has its own page: `docs/manual/cardputerzero.md`.
   not signed, so Windows SmartScreen may ask before it runs ("More info", then "Run anyway").
 - Or build it with the .NET 11 SDK: `dotnet publish src/TagStudio -c Release -p:PublishProfile=Release` writes it to
   `release\TagStudio.exe`.
-- A tag within a few metres. Its Bluetooth name starts with `NEMR` (for example `NEMR92943940`); right after a new
-  battery it may advertise as `PICKSMART` for a while.
+- A tag within a few metres:
+  - Gicisky / PICKSMART: its Bluetooth name starts with `NEMR` (for example `NEMR92943940`); right after a new
+    battery it may advertise as `PICKSMART` for a while;
+  - Poshiji: its name is twelve hexadecimal digits, its address with the bytes reversed (for example
+    `37391610591C` is `1C:59:10:16:39:37`).
 
 ## 2. First start
 
@@ -29,8 +34,14 @@ The first start writes the tag list `%APPDATA%\EPaperTags\tags.json` with the tw
 | Tag A | `NEMR92943940` | `0033` | 2.9", 296 × 128, black/white/red |
 | Tag B | `NEMR92129491` | `410B` | 2.1", 250 × 128, of which the top 122 rows are seen, black/white/red |
 
-The type comes from this list: Windows sees no type in the tags' advertising. A tag that is not in the list must be
-added with its type (TAGS tab, §5) before it can be sent to.
+The type comes from this list: Windows sees no type in the PickSmart tags' advertising, so a PickSmart tag that is
+not in the list must be added with its type (TAGS tab, §5) before it can be sent to. A Poshiji tag advertises its
+model (the PSJ-213 is device 140), so it can be sent to straight from SCAN; add it to the list to give it a
+description or settings:
+
+| Tag | Name | Type | Screen |
+| --- | --- | --- | --- |
+| Poshiji | `37391910AD37`, `37391610591C` | `PSJ-213` | 2.13", 250 × 122, black/white/red/yellow |
 
 ## 3. The window
 
@@ -46,8 +57,10 @@ added with its type (TAGS tab, §5) before it can be sent to.
 ## 4. Designing
 
 The canvas shows **exactly the pixels the tag will show**, drawn in paper colours inside a picture of the tag, at the
-largest whole zoom that fits (the zoom is printed on the tag body; from 6× a pixel grid appears). On a tag without
-red, red is shown, saved and sent as black.
+largest whole zoom that fits (the zoom is printed on the tag body; from 6× a pixel grid appears). A colour the tag
+lacks is shown and sent as its other colour, else black: on tag A or tag B (black, white, red) yellow becomes red;
+on a black-white-yellow tag red becomes yellow; on a black-and-white tag both are black. The design keeps the colour
+you chose, so the same design shows yellow again on a tag that has it.
 
 ### Tools (left strip; the letter is the key)
 
@@ -63,8 +76,9 @@ red, red is shown, saved and sent as black.
 | ERASER | X | Erase painted pixels (shapes, texts and pictures stay). |
 | IMAGE | I | Drag a box (or click for the whole tag) and pick a picture. |
 
-**Inks:** 1 black, 2 white, 3 red. New shapes take the ink; PEN, FILL and the eraser paint into one *paint layer*,
-an element called `paint` that covers the whole design (ERASE ALL removes it).
+**Inks:** 1 black, 2 white, 3 red, 4 yellow. New shapes take the ink; PEN, FILL and the eraser paint into one
+*paint layer*, an element called `paint` that covers the whole design (ERASE ALL removes it). The yellow swatch shows
+the e-paper's yellow (#E3B505), darker than the app's own yellow.
 
 ### PROPERTIES
 
@@ -75,12 +89,13 @@ changes until it does.
 - **Text:** text (Enter makes a new line), font (`sans` Barlow Semi Condensed, `tech` Chakra Petch, `mech` the house
   stroke font, capitals), bold, size in pixels, colour, horizontal and vertical alignment, WRAP (break between words)
   and FIT (shrink until it fits, down to 6 px), line spacing.
-- **Rectangle / ellipse:** fill and stroke (`none` for no fill or no outline), stroke width, and for rectangles the
-  45° corner cut.
+- **Rectangle / ellipse:** fill and stroke (`black`, `white`, `red`, `yellow`, or `none` for no fill or no outline),
+  stroke width, and for rectangles the 45° corner cut.
 - **Line:** both ends, colour, width.
 - **Image:** fit (`contain` the whole picture, `cover` fill the box, `stretch`), DITHER (Floyd–Steinberg on the greys,
-  best for photos), THRESHOLD (luminance above it is white, 128), RED (strong reds stay red), INVERT, BRIGHTNESS and
-  CONTRAST (−100 to 100).
+  best for photos), THRESHOLD (luminance above it is white, 128), RED (strong reds stay red), YELLOW (strong yellows,
+  R and G above 170 and B below 128, stay yellow on a tag with yellow), INVERT (black and white swap; red and yellow
+  stay), BRIGHTNESS and CONTRAST (−100 to 100).
 - **Bar:** value (a number or a placeholder like `{percent}`), max, fill, frame and frame width.
 - **All:** ID (a name other programs find the element by) and SHOW IF (a placeholder key: the element is drawn only
   when that value is set and is not empty, `0`, `false`, `no` or `off`).
@@ -113,14 +128,16 @@ here is filled in by HM-01 or a script (`docs/library.md`). `{{` and `}}` write 
 
 ![Tag Studio, TAGS tab](../img/tagstudio-tags.png)
 
-- **SCAN 10 S** (F5) lists the tags heard: name, address, signal, battery, type (when advertised), screen and whether
-  the tag is IN LIST or NEW. USE IN THE LIST picks the tag and copies it into the editor on the right.
+- **SCAN 10 S** (F5) lists the tags heard: name, address, signal, battery (volts for a PickSmart tag, percent for a
+  Poshiji tag), type (when advertised: the Poshiji tags do), screen and whether the tag is IN LIST or NEW. USE IN THE LIST picks the tag and copies it into the editor on the right.
 - **TAG LIST** edits `tags.json`: NAME (as advertised), DESCRIPTION, TYPE (`auto` = from the advertisement, which
-  these tags do not send; `0033` = 2.9" BWR, `410B` = 2.1" BWR), MIRROR (`auto` = the type's own), CANVAS (overrides
+  only the Poshiji tags send; `0033` = 2.9" BWR, `410B` = 2.1" BWR, `PSJ-213` = Poshiji 2.13" BWRY, and the other
+  PickSmart codes and Poshiji models), MIRROR (`auto` = the type's own), CANVAS (overrides
   the scan canvas, as atc1441's uploader's Width × Height, for example `128x296`), SHIFT (rows down, negative up),
   INVERT (180°) and ADDRESS (only when the name does not give it). SAVE TO LIST writes the file; FOLDER opens it.
 - **TEST PATTERN** shows the tag's test pattern as it will appear and SEND TEST PATTERN sends it. On the tag, **TOP**
-  must be at the top left, the arrow must point up and the red block must be at the bottom right:
+  must be at the top left, the arrow must point up and the red block must be at the bottom right (on a tag with
+  yellow, a yellow block is to its left):
   - TOP mirrored: set MIRROR to `on` (or `off` if it was on);
   - upside down: tick INVERT;
   - scrambled, striped or slanted: wrong type or canvas;
@@ -135,9 +152,11 @@ Pick the tag in the bar and press **SEND** (Ctrl+Enter). Tag Studio:
 
 1. scans for the tag (up to 8 s; Windows connects only to a tag it saw recently);
 2. draws the design for the tag (scaled if needed, shifted and turned as the tag list says);
-3. connects and uploads the picture in 240-byte parts (40 parts for tag A, 34 for tag B), showing the progress;
-4. closes the link and waits for Windows to drop it: **the tag refreshes only then**, and a black/white/red screen
-   flickers for 15 to 30 s.
+3. connects and uploads the picture, showing the progress:
+   - a PickSmart tag in 240-byte parts (40 parts for tag A, 34 for tag B);
+   - a Poshiji tag run-length coded, in blocks of at most 1211 bytes (3 for the test pattern on the PSJ-213);
+4. closes the link and waits for Windows to drop it: **a PickSmart tag refreshes only then**, and a black/white/red
+   screen flickers for 15 to 30 s. A Poshiji tag refreshes once the upload has ended.
 
 CANCEL (or Esc) stops a scan or a send.
 
@@ -160,6 +179,8 @@ cut in the list, not in the copy).
 | MTU error | Windows negotiated less than 247 bytes; try another Bluetooth adapter. |
 | Picture turned, mirrored or cut | Send the test pattern and follow §5. |
 | Red shows as black | The selected tag has no red (or its type says so). |
+| Yellow shows as red | The selected tag has no yellow: tag A and tag B are black, white and red. |
+| *The tag has no XTE service* | The type says Poshiji but the tag is not one: check TYPE in the tag list. |
 
 ## 9. Keys
 
@@ -173,7 +194,7 @@ cut in the list, not in the copy).
 | Del, Ctrl+D | Delete, duplicate |
 | Arrows (Shift) | Move the selection 1 px (8 px) |
 | V T R E L P F X I | Tools |
-| 1 2 3 | Black, white, red ink |
+| 1 2 3 4 | Black, white, red, yellow ink |
 
 In a text field the keys type; Esc leaves the field.
 

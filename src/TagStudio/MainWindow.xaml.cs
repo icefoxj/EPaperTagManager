@@ -195,6 +195,7 @@ public partial class MainWindow : Window
             case Key.D1 or Key.NumPad1: _vm.InkBlack = true; break;
             case Key.D2 or Key.NumPad2: _vm.InkWhite = true; break;
             case Key.D3 or Key.NumPad3: _vm.InkRed = true; break;
+            case Key.D4 or Key.NumPad4: _vm.InkYellow = true; break;
             default:
                 return;
         }

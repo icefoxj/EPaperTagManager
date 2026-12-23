@@ -18,8 +18,9 @@
 
 namespace eptag {
 
-// An element's colour: an ink or nothing
-enum class Paint : uint8_t { White, Black, Red, None };
+// An element's colour: an ink or nothing. Yellow came last, after None (the
+// values are the C# Paint's).
+enum class Paint : uint8_t { White, Black, Red, None, Yellow };
 const char* paintName(Paint p);
 bool        parsePaint(const std::string& s, Paint& out);
 
@@ -66,12 +67,17 @@ struct Element {
     bool                 dither = true;
     int                  threshold = 128;
     bool                 red = true;
+    bool                 yellow = true;
     bool                 invert = false;
     int                  brightness = 0;
     int                  contrast = 0;
 
-    // bitmap: 2 bits per pixel as in the file (§6.7), rows padded to bytes
+    // bitmap: 2 bits per pixel as in the file (§6.7), rows padded to bytes;
+    // a yellow pixel is red there and has its bit (1 per pixel, the first in
+    // the top bit, rows padded to bytes) set in yellowBits, empty when no
+    // pixel was ever yellow
     std::vector<uint8_t> bits;
+    std::vector<uint8_t> yellowBits;
 
     // bar
     std::string value = "0";
@@ -91,11 +97,14 @@ struct Element {
     static Element makeBitmap(int x, int y, const Bitmap& b, int transparentInk = 255);
 };
 
-// Value of a bitmap element's pixel: 0 transparent, 1 white, 2 black, 3 red
+// Value of a bitmap element's pixel: 0 transparent, 1 white, 2 black, 3 red,
+// 4 yellow (stored as red plus its yellow bit)
 int  bitmapPixel(const Element& e, int x, int y);
 void setBitmapPixel(Element& e, int x, int y, int value);
-// Makes `bits` the right size for w x h (all transparent)
+// Makes `bits` the right size for w x h (all transparent), yellowBits empty
 void resetBitmap(Element& e);
+// True when a yellow bit is set: the file then carries the `yellow` field
+bool bitmapHasYellow(const Element& e);
 
 struct Design {
     int         width = 296;
@@ -133,7 +142,8 @@ bool        isShown(const Element& e, const Values& given, const Design& d);
 // the keys of the design's sample values (the field list of Tag Studio)
 std::vector<std::string> placeholderKeys(const Design& d);
 
-// §6.9: frame, rulers, TOP, arrow, red block, size
+// §6.9: frame, rulers, TOP, arrow, red block (and a yellow one left of it on
+// a tag with yellow), size
 Design testPattern(const Profile& profile);
 // "L1|!L2" (docs/design.md §5, as the C# QuickDesigns): a width x height
 // design with one centred sans-bold line per '|' in the visible rows, '!' =

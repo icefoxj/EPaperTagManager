@@ -111,6 +111,7 @@ public sealed partial class MainViewModel
             {
                 OnPropertyChanged(nameof(Profile));
                 OnPropertyChanged(nameof(HasRed));
+                OnPropertyChanged(nameof(HasYellow));
                 OnPropertyChanged(nameof(ProfileText));
                 OnPropertyChanged(nameof(SizeHint));
                 OnPropertyChanged(nameof(TagTitle));
@@ -129,8 +130,11 @@ public sealed partial class MainViewModel
     /// <summary>The selected tag's profile (null when its type is unknown).</summary>
     public TagProfile? Profile => _selectedTag?.Profile;
 
-    /// <summary>Whether the selected tag shows red (red is drawn black on a black-and-white tag); true when none is picked.</summary>
-    public bool HasRed => Profile?.HasSecondColor ?? true;
+    /// <summary>Whether the selected tag shows red (else red is drawn in its other colour or black); true when none is picked.</summary>
+    public bool HasRed => Profile?.HasRed ?? true;
+
+    /// <summary>Whether the selected tag shows yellow (else yellow is drawn red, or black); true when none is picked.</summary>
+    public bool HasYellow => Profile?.HasYellow ?? true;
 
     public string ProfileText => _selectedTag?.ProfileText ?? "no tag picked";
 
@@ -138,7 +142,7 @@ public sealed partial class MainViewModel
 
     /// <summary>The label on the drawn tag body: the drawing size and the tag's screen (mech font: plain letters).</summary>
     public string CanvasCaption => $"DRAWING {_design.Width}X{_design.Height}" +
-                                   (Profile is { } p ? $"   TAG {p.Width}X{p.VisibleHeight} {(p.HasSecondColor ? "BWR" : "BW")}" : "   NO TAG");
+                                   (Profile is { } p ? $"   TAG {p.Width}X{p.VisibleHeight} {p.ColorLetters}" : "   NO TAG");
 
     /// <summary>The tag list's entries, then the tags a scan found that are not in it.</summary>
     private void BuildTagChoices(string? select)
@@ -171,14 +175,17 @@ public sealed partial class MainViewModel
     {
         try
         {
-            var (profile, origin) = TagRegistry.ResolveProfile(entry, found?.Advertisement);
-            string colors = profile.HasSecondColor ? "BWR" : "BW";
+            var (profile, origin) = TagRegistry.ResolveProfile(entry, found?.AdvertisedType);
             return new TagChoice(name, entry, found, profile,
-                $"{profile.Width}×{profile.VisibleHeight} {colors}  ·  {origin}");
+                $"{profile.Width}×{profile.VisibleHeight} {profile.ColorLetters}  ·  {origin}");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             return new TagChoice(name, entry, found, null, "type unknown: give it in the tag list (TAGS)");
+        }
+        catch (NotSupportedException ex)
+        {
+            return new TagChoice(name, entry, found, null, ex.Message);
         }
     }
 
@@ -322,12 +329,16 @@ public sealed partial class MainViewModel
         string profile;
         try
         {
-            var (p, _) = TagRegistry.ResolveProfile(known, t.Advertisement);
-            profile = $"{p.Width}×{p.VisibleHeight} {(p.HasSecondColor ? "BWR" : "BW")}";
+            var (p, _) = TagRegistry.ResolveProfile(known, t.AdvertisedType);
+            profile = $"{p.Width}×{p.VisibleHeight} {p.ColorLetters}";
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             profile = "type ?";
+        }
+        catch (NotSupportedException)
+        {
+            profile = "not supported";
         }
 
         var row = new FoundRow(t, profile, known is not null);
@@ -511,19 +522,22 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>The TYPE choices: auto (from the advertisement) and the known type codes.</summary>
+    /// <summary>The TYPE choices: auto (from the advertisement), the PickSmart type codes and the Poshiji models.</summary>
     public static IReadOnlyList<string> TypeChoices { get; } = ["auto", .. Choices.Types];
 
     private void LoadEditor(TagEntry? e, FoundTag? found)
     {
         EditName = e?.Name ?? found?.Name ?? "";
         EditDescription = e?.Description ?? "";
-        EditType = e?.TypeCode is ushort t ? t.ToString("X4", CultureInfo.InvariantCulture) : "auto";
+        EditType = e?.ParsedType?.ToString() ?? "auto";
         EditMirror = e?.Mirror switch { true => "on", false => "off", _ => "auto" };
         EditResolution = e?.Resolution ?? "";
         EditShift = (e?.Shift ?? 0).ToString(CultureInfo.InvariantCulture);
         EditInvert = e?.Invert ?? false;
-        EditAddress = e?.Address ?? (found is not null && TagAddress.FromName(found.Name) != found.Address ? TagAddress.Format(found.Address) : "");
+        // The address is written only when the name does not give it (NEMR names; Poshiji names, the address reversed).
+        bool nameGivesAddress = found is not null
+            && (TagAddress.FromName(found.Name) == found.Address || XteAdvertisement.AddressFromName(found.Name) == found.Address);
+        EditAddress = e?.Address ?? (found is not null && !nameGivesAddress ? TagAddress.Format(found.Address) : "");
     }
 
     private void UseFound()
@@ -545,13 +559,13 @@ public sealed partial class MainViewModel
         var errors = new List<string>();
         if (name.Length == 0)
         {
-            errors.Add("the name is empty (use the name the tag advertises, NEMR...)");
+            errors.Add("the name is empty (use the name the tag advertises: NEMR..., or 12 hex digits on a Poshiji tag)");
         }
 
         string? type = EditType.Trim() is "" or "auto" ? null : EditType.Trim();
-        if (type is not null && ProfileCatalog.ParseType(type) is null)
+        if (type is not null && TagType.Parse(type) is null)
         {
-            errors.Add($"\"{type}\" is not a type (hexadecimal, for example 0033 or 410B)");
+            errors.Add($"\"{type}\" is not a type (a PickSmart code in hexadecimal, 0033 or 410B, or a Poshiji model, PSJ-213)");
         }
 
         string? resolution = EditResolution.Trim().Length == 0 ? null : EditResolution.Trim();

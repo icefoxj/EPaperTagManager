@@ -17,8 +17,9 @@ public:
     bool scan(int seconds, const std::function<bool(const FoundTag&)>& onTag, std::vector<FoundTag>& found,
               std::string* err) override;
     // L2CAP ATT connect with a timeout (the given address type, then the
-    // other one), then MTU, discovery and notifications
-    std::unique_ptr<Transport> connect(uint64_t address, bool random, const LogFn& log, std::string* err) override;
+    // other one), then MTU, discovery (the protocol's service) and notifications
+    std::unique_ptr<Transport> connect(uint64_t address, bool random, Protocol protocol, const LogFn& log,
+                                       std::string* err) override;
     // After the transport is gone: waits up to 3 s for the kernel to drop the
     // link (the tag refreshes then), else asks for a disconnect
     bool closeLink(uint64_t address, bool random, std::string* err) override;

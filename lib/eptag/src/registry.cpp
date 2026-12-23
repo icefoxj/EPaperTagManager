@@ -44,16 +44,18 @@ bool parseBool(const std::string& v, bool& out){
 // ---------------------------------------------------------------- entries
 
 bool TagEntry::profile(Profile& out, std::string* origin, std::string* err) const {
-    uint16_t code = 0;
+    TagType t;
     if (type.empty()){
-        if (err) *err = "the registry has no type for " + name + " (add \"type = 0033\" or the right code to its section)";
+        if (err) *err = "the registry has no type for " + name + " (add \"type = 0033\", \"type = PSJ-213\" or the right one to its section)";
         return false;
     }
-    if (!parseTypeCode(type, code)){
-        if (err) *err = "the type \"" + type + "\" of " + name + " is not a hex type code (for example 0033 or 410B)";
+    if (!parseTagType(type, t)){
+        if (err) *err = "the type \"" + type + "\" of " + name + " is neither a PickSmart hex code (0033, 410B) nor a Poshiji model (PSJ-213)";
         return false;
     }
-    if (!profileForType(code, out, origin, err)) return false;
+    std::string from;
+    if (!profileForTagType(t, out, &from, err)) return false;
+    if (origin) *origin = t.describe() + ", " + from;
     // The overrides, in the order of the C# command line: scan size, then mirror
     if (!resolution.empty()){
         int w = 0, h = 0;
@@ -77,7 +79,11 @@ bool TagEntry::resolveAddress(uint64_t& a, bool& random) const {
     // public unless told otherwise: both of the user's tags report LE public addresses (CardputerZero scan, 2026-12-02)
     random = lower(addressType) == "random";
     if (!address.empty()) return parseAddress(address, a);
-    return addressFromName(name, a);
+    if (addressFromName(name, a)) return true;
+    // A Poshiji name is the address reversed; not for a tag listed as PickSmart
+    TagType t;
+    if (tagType(t) && t.protocol == Protocol::PickSmart) return false;
+    return xteAddressFromName(name, a);
 }
 
 // ---------------------------------------------------------------- registry

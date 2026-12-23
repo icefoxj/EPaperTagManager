@@ -3,9 +3,19 @@
 #include <ctype.h>
 #include <stdio.h>
 
+#include <set>
+
 #include "eptag/encode.h"
 
 namespace eptag {
+
+std::string FoundTag::batteryText() const {
+    char s[16];
+    if (hasXte) snprintf(s, sizeof(s), "%d %%", xte.batteryPercent);
+    else if (hasAdvert && advert.batteryVolts > 0) snprintf(s, sizeof(s), "%.1f V", advert.batteryVolts);
+    else return std::string();
+    return s;
+}
 
 const char* sendPhaseName(SendPhase p){
     switch (p){
@@ -34,13 +44,8 @@ bool preparePayload(const Bitmap& drawing, const Profile& profile, const TagEntr
         }
         return false;
     }
-    if (!profile.hasSecondColor()){
-        for (int y = 0; y < full.height(); y++){
-            for (int x = 0; x < full.width(); x++){
-                if (full.get(x, y) == Ink::Red) full.set(x, y, Ink::Black);
-            }
-        }
-    }
+    // The colours the tag lacks: yellow to red, red to black (docs/design.md §6.1)
+    full = forColors(full, profile.hasRed(), profile.hasYellow());
     // The registry's fixes for a tag mounted upside down or shifted, on the
     // drawing as the C# command line does
     if (entry.invert) full = rotateCcw(full, 180);
@@ -53,6 +58,13 @@ namespace {
 
 std::string upper(std::string s){
     for (char& c : s) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Poshiji tags whose last upload failed: the next one writes smaller pieces,
+// spaced out (hass-ble-esl does the same for lost blocks)
+std::set<uint64_t>& slowNext(){
+    static std::set<uint64_t> s;
     return s;
 }
 
@@ -123,26 +135,38 @@ SendResult send(Ble& ble, const TagEntry& tag, const Bitmap& drawing, const Send
             return s.fail(r, m);
         }
     } else if (!known){
-        return s.fail(r, "no address for " + tag.name + ": its name is not NEMR... and the registry gives none");
+        return s.fail(r, "no address for " + tag.name + ": its name does not give it and the registry gives none");
     }
     r.address = address;
 
     s.phase(SendPhase::Connecting, "connecting to " + formatAddress(address) + (random ? " (random)" : " (public)"));
-    std::unique_ptr<Transport> t = ble.connect(address, random, o.log, &err);
+    const Protocol protocol = r.profile.protocol();
+    std::unique_ptr<Transport> t = ble.connect(address, random, protocol, o.log, &err);
     if (!t) return s.fail(r, err);
 
     s.phase(SendPhase::Uploading, "sending the image");
-    r.upload = upload(*t, payload, o.upload,
-                      [&](const UploadProgress& up){
-                          if (!progress) return;
-                          SendProgress p;
-                          p.phase = SendPhase::Uploading;
-                          p.part = up.part;
-                          p.partCount = up.partCount;
-                          p.resend = up.resend;
-                          progress(p);
-                      },
-                      o.log);
+    xte::UploadOptions xo = o.xteUpload;
+    if (protocol == Protocol::Xte && slowNext().count(address)){
+        s.log("the last upload to this tag failed: writing smaller pieces, spaced out");
+        const xte::UploadOptions slow = xte::UploadOptions::slow();
+        if (xo.maxChunk > slow.maxChunk) xo.maxChunk = slow.maxChunk;
+        if (xo.chunkGapMs < slow.chunkGapMs) xo.chunkGapMs = slow.chunkGapMs;
+    }
+    r.upload = uploadFor(protocol, *t, payload, o.upload, xo,
+                         [&](const UploadProgress& up){
+                             if (!progress) return;
+                             SendProgress p;
+                             p.phase = SendPhase::Uploading;
+                             p.part = up.part;
+                             p.partCount = up.partCount;
+                             p.resend = up.resend;
+                             progress(p);
+                         },
+                         o.log);
+    if (protocol == Protocol::Xte){
+        if (r.upload.ok) slowNext().erase(address);
+        else slowNext().insert(address);
+    }
 
     // The tag refreshes its screen when the link goes down
     s.phase(SendPhase::Closing, "closing the link (the tag refreshes now)");
@@ -153,8 +177,8 @@ SendResult send(Ble& ble, const TagEntry& tag, const Bitmap& drawing, const Send
     if (!r.upload.ok) return s.fail(r, r.upload.error);
     r.ok = true;
     char m[96];
-    snprintf(m, sizeof(m), "done: %u bytes in %d parts, %.1f s", static_cast<unsigned>(r.payloadBytes), r.upload.partCount,
-             r.upload.elapsedMs / 1000.0);
+    snprintf(m, sizeof(m), "done: %u bytes in %d %s, %.1f s", static_cast<unsigned>(r.payloadBytes), r.upload.partCount,
+             protocol == Protocol::Xte ? "blocks" : "parts", r.upload.elapsedMs / 1000.0);
     s.phase(SendPhase::Done, m);
     return r;
 }

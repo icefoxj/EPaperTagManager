@@ -2,13 +2,14 @@ using EPaperTags.Core.Imaging;
 
 namespace EPaperTags.Core.Designs;
 
-/// <summary>An element's colour: an ink or nothing (docs/design.md §5).</summary>
+/// <summary>An element's colour: an ink or nothing (docs/design.md §5). Yellow came last, after None.</summary>
 public enum Paint : byte
 {
     White = 0,
     Black = 1,
     Red = 2,
     None = 3,
+    Yellow = 4,
 }
 
 public enum FontFace : byte
@@ -47,10 +48,17 @@ public static class PaintExtensions
         Paint.White => Ink.White,
         Paint.Black => Ink.Black,
         Paint.Red => Ink.Red,
+        Paint.Yellow => Ink.Yellow,
         _ => null,
     };
 
-    public static Paint ToPaint(this Ink ink) => (Paint)(byte)ink;
+    public static Paint ToPaint(this Ink ink) => ink switch
+    {
+        Ink.Black => Paint.Black,
+        Ink.Red => Paint.Red,
+        Ink.Yellow => Paint.Yellow,
+        _ => Paint.White,
+    };
 }
 
 /// <summary>An element of a design. Geometry is in whole pixels of the drawing.</summary>
@@ -193,6 +201,7 @@ public sealed class ImageElement : BoxElement
     public bool Dither { get; set; } = true;
     public int Threshold { get; set; } = 128;
     public bool Red { get; set; } = true;
+    public bool Yellow { get; set; } = true;
     public bool Invert { get; set; }
     public int Brightness { get; set; }
     public int Contrast { get; set; }
@@ -200,20 +209,36 @@ public sealed class ImageElement : BoxElement
     public override Element Clone() => (ImageElement)MemberwiseClone(); // the source bytes are never changed in place
 }
 
-/// <summary>Pixels drawn 1:1, 2 bits each (docs/design.md §6.7): freehand painting.</summary>
+/// <summary>
+/// Pixels drawn 1:1 (docs/design.md §6.7): freehand painting. 2 bits each in <see cref="Data"/>; a yellow pixel is
+/// red there and has its bit set in <see cref="YellowData"/>, so a reader without yellow draws it red.
+/// </summary>
 public sealed class BitmapElement : BoxElement
 {
-    public const byte Transparent = 0, White = 1, Black = 2, Red = 3;
+    /// <summary>Pixel values; <see cref="Yellow"/> is stored as <see cref="Red"/> plus its yellow bit.</summary>
+    public const byte Transparent = 0, White = 1, Black = 2, Red = 3, Yellow = 4;
 
     public override string Type => "bitmap";
 
     /// <summary>2 bits per pixel, rows padded to whole bytes, the first pixel in the top two bits.</summary>
     public byte[] Data { get; set; } = [];
 
+    /// <summary>
+    /// 1 bit per pixel, rows padded to whole bytes, the first pixel in the top bit: 1 = yellow (where
+    /// <see cref="Data"/> holds red). Empty when no pixel was ever yellow.
+    /// </summary>
+    public byte[] YellowData { get; set; } = [];
+
     public int Stride => (W * 2 + 7) / 8;
 
+    public int YellowStride => (W + 7) / 8;
+
     /// <summary>Makes <see cref="Data"/> the right size for W × H, all transparent.</summary>
-    public void Reset() => Data = new byte[Math.Max(0, Stride * H)];
+    public void Reset()
+    {
+        Data = new byte[Math.Max(0, Stride * H)];
+        YellowData = [];
+    }
 
     public byte this[int x, int y]
     {
@@ -225,7 +250,8 @@ public sealed class BitmapElement : BoxElement
             }
 
             int i = y * Stride + x / 4;
-            return i < Data.Length ? (byte)((Data[i] >> (6 - 2 * (x % 4))) & 3) : Transparent;
+            byte v = i < Data.Length ? (byte)((Data[i] >> (6 - 2 * (x % 4))) & 3) : Transparent;
+            return v == Red && YellowBit(x, y) ? Yellow : v;
         }
         set
         {
@@ -243,16 +269,46 @@ public sealed class BitmapElement : BoxElement
 
             int i = y * Stride + x / 4;
             int shift = 6 - 2 * (x % 4);
-            Data[i] = (byte)((Data[i] & ~(3 << shift)) | ((value & 3) << shift));
+            int code = value == Yellow ? Red : value & 3;
+            Data[i] = (byte)((Data[i] & ~(3 << shift)) | (code << shift));
+            SetYellowBit(x, y, value == Yellow);
         }
     }
 
+    private bool YellowBit(int x, int y)
+    {
+        int i = y * YellowStride + x / 8;
+        return i < YellowData.Length && (YellowData[i] & (0x80 >> (x % 8))) != 0;
+    }
+
+    private void SetYellowBit(int x, int y, bool on)
+    {
+        int i = y * YellowStride + x / 8;
+        if (!on && i >= YellowData.Length)
+        {
+            return;
+        }
+
+        if (YellowData.Length < YellowStride * H)
+        {
+            var grown = new byte[YellowStride * H];
+            Array.Copy(YellowData, grown, YellowData.Length);
+            YellowData = grown;
+        }
+
+        YellowData[i] = (byte)(on ? YellowData[i] | (0x80 >> (x % 8)) : YellowData[i] & ~(0x80 >> (x % 8)));
+    }
+
     public bool IsEmpty => Data.All(b => b == 0);
+
+    /// <summary>True when a yellow bit is set: the file then carries the <c>yellow</c> field.</summary>
+    public bool HasYellow => YellowData.Any(b => b != 0);
 
     public override Element Clone()
     {
         var copy = (BitmapElement)MemberwiseClone();
         copy.Data = (byte[])Data.Clone();
+        copy.YellowData = (byte[])YellowData.Clone();
         return copy;
     }
 
@@ -268,7 +324,7 @@ public sealed class BitmapElement : BoxElement
                 var ink = bitmap.Pixels[j * bitmap.Width + i];
                 if (ink != transparent)
                 {
-                    e[i, j] = (byte)(ink switch { Ink.White => White, Ink.Black => Black, _ => Red });
+                    e[i, j] = ink switch { Ink.White => White, Ink.Black => Black, Ink.Yellow => Yellow, _ => Red };
                 }
             }
         }
