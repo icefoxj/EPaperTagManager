@@ -5,12 +5,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+The first send from the CardputerZero, and a second connection attempt on Linux.
+
 ### Confirmed on the tags
 
 - 2026-12-23: 0.2.0 installed on the CardputerZero; its self-test passes there (200 checks), and `eptag list` finds
   all four tags, the two PSJ-213 with their type, battery and firmware.
 - 2026-12-24: **the first send from the CardputerZero:** `eptag send --tag 37391610591C --test` sent the test
-  pattern to a PSJ-213 (MTU 247, 3546 bytes in 3 blocks, 1.1 s; the tag answered the start and the end).
+  pattern to a PSJ-213 (MTU 247, 3546 bytes in 3 blocks, 1.1 s; the tag answered the start and the end). The tag
+  showed the pattern correctly: asked, the user answered "Sim" ("yes").
+- 2026-12-24: 0.2.1 installed on the CardputerZero; its self-test passes there, and its scan finds all four tags.
 
 ### Fixed
 
@@ -124,6 +130,7 @@ The first release: Tag Studio for Windows, the CardputerZero app, and the librar
 - The orientation of both tags.
 - The refresh when the Bluetooth link closes.
 
-[Unreleased]: https://github.com/icefoxj/EPaperTagManager/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/icefoxj/EPaperTagManager/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/icefoxj/EPaperTagManager/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icefoxj/EPaperTagManager/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icefoxj/EPaperTagManager/releases/tag/v0.1.0

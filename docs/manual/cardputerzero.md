@@ -11,10 +11,11 @@ behind it are in `docs/design.md`.
 > tag from the CardputerZero, are not checked yet** (`docs/design.md` §12). The pictures on this page come from the
 > app's preview mode with the simulated tag (the SIMULATED chip at the top right). The signal levels in them are
 > made up by the simulated tag, not measured.
-> Version 0.2.0 (2026-12-23) knows the Poshiji tags and the yellow ink; its self-test has 200 checks, run on the
-> host and under qemu. It was installed on the CardputerZero on 2026-12-23: the self-test passes there, and
-> `eptag list` finds both Poshiji tags with their type, battery and firmware, and `eptag send --test` sent the test
-> pattern to one of them (2026-12-24). The app's own SEND has not been tried on a tag yet.
+> Version 0.2.0 (2026-12-23) knows the Poshiji tags and the yellow ink; 0.2.1 (2026-12-24) tries a connection
+> again when the radio heard the tag but did not set the link up. The self-test has 200 checks; it passes on the
+> host, under qemu and on the CardputerZero. There, `eptag list` finds both Poshiji tags with their type, battery
+> and firmware, and `eptag send --test` sent the test pattern to one of them, which showed it correctly
+> (2026-12-24). The app's own SEND has not been tried on a tag yet.
 
 ![E-Paper Tags, TAGS screen](../img/et01-tags.png)
 

@@ -4,8 +4,9 @@ The contract of the project: what each part does, the protocol, the design forma
 and the C++ libraries both implement, the registries, the apps and what is still to be checked on hardware. Code
 that disagrees with this file is a bug in one or the other; change both together.
 
-Status: v0.2.0 (2026-12-23): the Poshiji PSJ-213 (the XTE protocol, §3.2) and yellow as a fourth ink, after
-v0.1.0 (2026-12-02). Numbers that were not measured are design values, and the text says so.
+Status: v0.2.1 (2026-12-24): a second connection attempt on Linux when the link is not set up (§10, "Bluetooth").
+Before it, v0.2.0 (2026-12-23): the Poshiji PSJ-213 (the XTE protocol, §3.2) and yellow as a fourth ink; and v0.1.0
+(2026-12-02). Numbers that were not measured are design values, and the text says so.
 
 ## 1. Parts
 
@@ -659,10 +660,12 @@ The Poshiji PSJ-213 from Windows (2026-12-23, `eptag.exe` built from the working
 - [x] A send to a PSJ-213 from the CardputerZero (2026-12-24, `eptag send --tag 37391610591C --test --verbose`, 0.2.0):
   the type read from the advertisement; the XTE service found, MTU 247; 3546 bytes in 3 blocks of 244-byte writes,
   start reply `01 FF BD`, end reply `04 FF`; 1.1 s. The first attempt failed at the connection (`ENOSYS`, before
-  the retry above existed), the second went through; `btmon` showed LE Enhanced Connection Complete with status
+  the retry of §10 existed), the second went through; `btmon` showed LE Enhanced Connection Complete with status
   0x00 on that one.
-- [ ] The picture on the tag after that send (the test pattern: TOP at the top left, the arrow up, the yellow block
-  left of the red one).
+- [x] The picture on the tag after that send. Asked whether it showed the test pattern correctly (TOP at the top
+  left, the arrow up, the yellow block left of the red one), the user answered "Sim" ("yes").
+- [x] 0.2.1 installed on the CardputerZero (2026-12-24, `dpkg -i`): self-test 200 checks there, and `eptag list`
+  finds all four tags. Its second connection attempt has not been needed on a tag yet.
 
 Checked on the user's CardputerZero (Ice01Zero, M5Stack's Debian 13 image, 2026-12-02; `et01` 0.1.0 installed
 with `dpkg -i`):

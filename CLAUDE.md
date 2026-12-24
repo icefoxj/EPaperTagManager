@@ -60,9 +60,10 @@ só para ilustar o conceito)".
 
 This is an app, not a kit: no CAD, website page, theory course or cost workbook. Ask before adding them.
 
-## Current phase: 0.2.0 released (2026-12-23)
+## Current phase: 0.2.1 released (2026-12-24)
 
-0.2.0 added the Poshiji PSJ-213 and yellow (below, "0.2.0"); the 0.1.0 state follows first.
+0.2.0 added the Poshiji PSJ-213 and yellow (below, "0.2.0"); 0.2.1 retries a Linux link that was not set up.
+The 0.1.0 state follows first.
 
 - **Confirmed on the tags**, with the console app (2026-12-02):
   - the protocol;
@@ -107,7 +108,9 @@ This is an app, not a kit: no CAD, website page, theory course or cost workbook.
 - **First send from the CardputerZero** (2026-12-24, `eptag send --tag 37391610591C --test`): MTU 247, 3546 bytes
   in 3 blocks, 1.1 s, start and end answered; the kernel dropped the link 2.0 s after the socket closed. The first
   attempt failed at the connection with `ENOSYS` (HCI status with no errno, likely 0x3E); `LinuxBle::connect` now
-  tries the same address once more (after 0.2.0; not on the device yet). The picture on the tag is not confirmed.
+  tries the same address once more (0.2.1). The tag showed the test pattern correctly (asked, the user said "Sim").
+- **0.2.1 on the CardputerZero** (2026-12-24): installed with `dpkg -i`; self-test 200 checks there; the scan finds
+  all four tags.
 - **Not yet seen:** slow mode on a real tag; a send from the app's SEND on the CardputerZero; a PickSmart send
   from the CardputerZero. The list is `docs/design.md` §12.
 - **Checked by tests:** .NET 221 core tests and 28 Tag Studio tests; C++ 75 tests, 1157 checks, 29 of 29 fixtures

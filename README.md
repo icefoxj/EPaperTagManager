@@ -13,13 +13,15 @@ change to the tags' firmware:
 
 ![Tag Studio](docs/img/tagstudio-design.png)
 
-**Status: 0.2.0 (2026-12-23).** 0.2.0 adds the **Poshiji PSJ-213** (the XTE protocol, from hass-ble-esl) and
-**yellow as a fourth ink** in the designs, in both apps and both libraries. **Tag Studio sends to a PSJ-213 in four
-colours** (2026-12-23, the type read from the tag's advertisement), and to the Gicisky tag A and tag B (2026-12-02).
-The protocol, the orientation of both Gicisky tags and the refresh on link close were confirmed first with the
-console app this project grew from. The CardputerZero app is installed on a CardputerZero: its self-test passes
-there and its scan finds the tags, but it has not sent to a tag yet (`docs/design.md` §12). The libraries' renderers
-are pixel-identical in C# and C++ on 29 test fixtures.
+**Status: 0.2.1 (2026-12-24).** 0.2.1 tries a Bluetooth connection again on Linux when the radio heard the tag but did
+not set the link up, as happened on the first send from the CardputerZero. 0.2.0 adds the **Poshiji PSJ-213** (the XTE
+protocol, from hass-ble-esl) and **yellow as a fourth ink** in the designs, in both apps and both libraries. **Tag
+Studio sends to a PSJ-213 in four colours** (2026-12-23, the type read from the tag's advertisement), and to the Gicisky
+tag A and tag B (2026-12-02). The protocol, the orientation of both Gicisky tags and the refresh on link close were
+confirmed first with the console app this project grew from. The CardputerZero app is installed on a CardputerZero: its
+self-test passes there, its scan finds the tags, and its `eptag` sent the test pattern to a PSJ-213, which showed it
+correctly (2026-12-24). The app's own SEND has not been tried on a tag yet (`docs/design.md` §12). The libraries'
+renderers are pixel-identical in C# and C++ on 29 test fixtures.
 
 ## The parts
 
