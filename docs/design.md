@@ -577,7 +577,11 @@ Bluetooth goes through the kernel, with no libraries, so the binary stays static
 
 - **Discovery** uses the mgmt API: `HCI_CHANNEL_CONTROL`, Start Discovery for LE, and Device Found events with the
   advertising data.
-- **Connection** is an L2CAP socket on the ATT channel (CID 4).
+- **Connection** is an L2CAP socket on the ATT channel (CID 4). When the controller heard the tag but did not set
+  the link up, the same address is tried once more after 300 ms. The kernel reports such HCI statuses as
+  `ENOSYS` when it has no errno for them (0x3E "connection failed to be established"); `ECONNABORTED`,
+  `ECONNRESET` and `EIO` count too. The first send from the CardputerZero failed so ("Function not implemented",
+  2026-12-24), and the next attempt went through.
 - **GATT is done in the app:**
   - Exchange MTU 247;
   - Read By Group Type over the primary services, taking FEF0, else FDF0, else FCF0, in 16- or 128-bit form, or
@@ -649,7 +653,16 @@ The Poshiji PSJ-213 from Windows (2026-12-23, `eptag.exe` built from the working
   the two tags it was was not recorded.
 - [ ] A send to the other PSJ-213 as well.
 - [ ] Whether the slow mode is ever needed.
-- [ ] The CardputerZero: the scan shows the PSJ-213 with its type and battery; a send.
+- [x] The CardputerZero (2026-12-23, `et01` 0.2.0 installed with `dpkg -i`; self-test 200 checks on the device):
+  `eptag list` shows both PSJ-213 as `type PSJ-213  100 %  fw 4.0.2`, public addresses, −47 and −55 dBm, "not in
+  tags.conf", beside tag A and tag B.
+- [x] A send to a PSJ-213 from the CardputerZero (2026-12-24, `eptag send --tag 37391610591C --test --verbose`, 0.2.0):
+  the type read from the advertisement; the XTE service found, MTU 247; 3546 bytes in 3 blocks of 244-byte writes,
+  start reply `01 FF BD`, end reply `04 FF`; 1.1 s. The first attempt failed at the connection (`ENOSYS`, before
+  the retry above existed), the second went through; `btmon` showed LE Enhanced Connection Complete with status
+  0x00 on that one.
+- [ ] The picture on the tag after that send (the test pattern: TOP at the top left, the arrow up, the yellow block
+  left of the red one).
 
 Checked on the user's CardputerZero (Ice01Zero, M5Stack's Debian 13 image, 2026-12-02; `et01` 0.1.0 installed
 with `dpkg -i`):
@@ -672,8 +685,10 @@ with `dpkg -i`):
 Still to check:
 
 - [ ] A send from the CardputerZero to tag A and tag B (`eptag send --test`, then the app's SEND).
-- [ ] The L2CAP ATT socket gets MTU ≥ 247 from the tags over the CM0's BT 4.2 radio.
-- [ ] The link drops after the socket closes (or after mgmt Disconnect), and the tag refreshes.
+- [x] The L2CAP ATT socket gets MTU 247 over the CM0's radio (a PSJ-213, 2026-12-24; not yet from tag A or B).
+- [x] The link drops after the socket closes: `btmon` showed the kernel's own HCI Disconnect 2.0 s after the
+  socket closed (6.40 s → 8.42 s), before the 3 s mgmt Disconnect was due (a PSJ-213, 2026-12-24).
+- [ ] A PickSmart tag refreshes after a send from the CardputerZero (it refreshes only when the link closes).
 - [ ] Glyphs at 10–12 px are readable on the tags (unhinted outlines at pixel centres). On screen, the mech font
   at 10–12 px makes R close to A ("ERROR", "CREALITY" in the status template's band): check on a tag, and widen R's
   leg in `MechGlyphs` (both languages, then rewrite the fixtures) if it reads wrong.

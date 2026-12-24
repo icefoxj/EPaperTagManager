@@ -267,6 +267,13 @@ private:
     GattClient client_;
 };
 
+// The controller heard the tag but did not set the link up. The kernel turns HCI statuses it has no errno for into
+// ENOSYS (bt_to_errno), among them 0x3E "connection failed to be established": the first send from the CardputerZero
+// to a PSJ-213 failed so (2026-12-24, "Function not implemented"), and the next attempt went through.
+bool linkSetupFailed(int e){
+    return e == ENOSYS || e == ECONNABORTED || e == ECONNRESET || e == EIO;
+}
+
 // One L2CAP ATT connection attempt: the socket, or -1 with errno-like `e`
 int connectAtt(uint64_t address, uint8_t type, int timeoutMs, int& e){
     const int fd = ::socket(kAfBluetooth, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, kProtoL2cap);
@@ -465,9 +472,11 @@ std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, Prot
     const uint8_t types[2] = {first, first == kLeRandom ? kLePublic : kLeRandom};
     const int timeouts[2] = {connectTimeoutMs, fallbackTimeoutMs};
     int fd = -1, e = 0;
+    bool retried = false, again = false;
     for (int i = 0; i < 2 && fd < 0; i++){
-        if (i && log) log(std::string("no answer as a ") + (types[0] == kLeRandom ? "random" : "public") +
+        if (i && !again && log) log(std::string("no answer as a ") + (types[0] == kLeRandom ? "random" : "public") +
                           " address; trying it as " + (types[1] == kLeRandom ? "random" : "public"));
+        again = false;
         fd = connectAtt(address, types[i], timeouts[i], e);
         if (fd >= 0) break;
         if (e == EPERM || e == EACCES){
@@ -477,6 +486,14 @@ std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, Prot
         if (e == EAFNOSUPPORT || e == EPROTONOSUPPORT){
             if (err) *err = "this kernel has no Bluetooth L2CAP support";
             return nullptr;
+        }
+        // The radio heard the tag but the link was not set up: try the same address once more
+        if (linkSetupFailed(e) && !retried){
+            retried = again = true;
+            if (log) log("the link was not set up (" + std::string(strerror(e)) + "); trying again");
+            sleepFor(300);
+            i--;
+            continue;
         }
         // Only a silent tag is worth a second try with the other address type
         if (e != ETIMEDOUT && e != EHOSTDOWN && e != EHOSTUNREACH && e != ECONNREFUSED) break;
@@ -489,6 +506,9 @@ std::unique_ptr<Transport> LinuxBle::connect(uint64_t address, bool random, Prot
             else if (e == EBUSY || e == EALREADY)
                 *err = "the controller is busy with another connection to " + formatAddress(address) +
                        " (bluetoothd may be connected to it: bluetoothctl disconnect " + formatAddress(address) + ")";
+            else if (linkSetupFailed(e))
+                *err = "could not connect to " + formatAddress(address) + ": the link was not set up, twice (" +
+                       errnoText("the kernel said", e) + "). Try again, closer to the tag";
             else
                 *err = errnoText(("connect to " + formatAddress(address)).c_str(), e);
         }

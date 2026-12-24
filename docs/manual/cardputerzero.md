@@ -12,7 +12,9 @@ behind it are in `docs/design.md`.
 > app's preview mode with the simulated tag (the SIMULATED chip at the top right). The signal levels in them are
 > made up by the simulated tag, not measured.
 > Version 0.2.0 (2026-12-23) knows the Poshiji tags and the yellow ink; its self-test has 200 checks, run on the
-> host and under qemu. This version is not installed on the CardputerZero yet, and it has not sent to a Poshiji tag.
+> host and under qemu. It was installed on the CardputerZero on 2026-12-23: the self-test passes there, and
+> `eptag list` finds both Poshiji tags with their type, battery and firmware, and `eptag send --test` sent the test
+> pattern to one of them (2026-12-24). The app's own SEND has not been tried on a tag yet.
 
 ![E-Paper Tags, TAGS screen](../img/et01-tags.png)
 

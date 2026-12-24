@@ -102,8 +102,14 @@ This is an app, not a kit: no CAD, website page, theory course or cost workbook.
     black-white-red test pattern, before yellow existed);
   - **Tag Studio sent to a PSJ-213 in four colours** and the user reported "A tag funcionou corretamente". The tag
     was not in `tags.json`: the type came from its advertisement. Which of the two tags was not recorded.
-- **Not yet seen:** slow mode on a real tag; a Poshiji send from the CardputerZero. The list is
-  `docs/design.md` §12.
+- **On the CardputerZero** (2026-12-23): 0.2.0 installed with `dpkg -i` over SSH; `et01 --selftest` passes there
+  (200 checks); `eptag list` found all four tags, the two PSJ-213 with type, battery 100 % and firmware 4.0.2.
+- **First send from the CardputerZero** (2026-12-24, `eptag send --tag 37391610591C --test`): MTU 247, 3546 bytes
+  in 3 blocks, 1.1 s, start and end answered; the kernel dropped the link 2.0 s after the socket closed. The first
+  attempt failed at the connection with `ENOSYS` (HCI status with no errno, likely 0x3E); `LinuxBle::connect` now
+  tries the same address once more (after 0.2.0; not on the device yet). The picture on the tag is not confirmed.
+- **Not yet seen:** slow mode on a real tag; a send from the app's SEND on the CardputerZero; a PickSmart send
+  from the CardputerZero. The list is `docs/design.md` §12.
 - **Checked by tests:** .NET 221 core tests and 28 Tag Studio tests; C++ 75 tests, 1157 checks, 29 of 29 fixtures
   identical on WSL g++ 13.3, aarch64 under qemu and MinGW 6.3; `et01 --selftest` 200 checks on the host and under
   qemu.

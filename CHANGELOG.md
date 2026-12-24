@@ -5,6 +5,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Confirmed on the tags
+
+- 2026-12-23: 0.2.0 installed on the CardputerZero; its self-test passes there (200 checks), and `eptag list` finds
+  all four tags, the two PSJ-213 with their type, battery and firmware.
+- 2026-12-24: **the first send from the CardputerZero:** `eptag send --tag 37391610591C --test` sent the test
+  pattern to a PSJ-213 (MTU 247, 3546 bytes in 3 blocks, 1.1 s; the tag answered the start and the end).
+
+### Fixed
+
+- Linux (`eptag`, the CardputerZero app): when the radio hears the tag but the link is not set up, the connection
+  is tried once more. The first send from the CardputerZero failed so, with "Function not implemented" (the kernel's
+  `ENOSYS` for an HCI status it has no errno for); the message now says what happened.
+
 ## [0.2.0] - 2026-12-23
 
 The Poshiji PSJ-213 tags and yellow as a fourth ink.
